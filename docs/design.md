@@ -260,6 +260,11 @@ Solve the 3×3 homography from module coordinates of the four sharp corners
 `(-1.5, -1.5)`, `(N + 1.5, -1.5)`, `(N + 1.5, N + 1.5)`, `(-1.5, N + 1.5)` to
 the image corners (DLT with 4 points, normalized).
 
+`Homography.fromPoints` accepts corresponding convex quadrilaterals in
+boundary order. It normalizes both point sets, solves the eight independent
+equations with pivoting, and rejects degenerate or nonfinite input. Projecting
+a point on the horizon returns null; `inverted()` returns the inverse map.
+
 ### 6.5 Sampling
 
 For each profile:
@@ -312,6 +317,12 @@ class LuminanceImage {
   int get height;
   int get rowStride;                 // defaults to width
   double? sample(double x, double y);
+}
+
+class Homography {
+  factory Homography.fromPoints(List<Point<double>> source, List<Point<double>> target);
+  Point<double>? project(double x, double y);
+  Homography inverted();
 }
 
 // Milestone 3: transfer-level API (not implemented in milestone 1).
@@ -413,6 +424,8 @@ bilinear sampling; homography; preprocessing; test rasterizer; sampling from
 a known frame; frame location and tracking; synthetic-image success rates
 and the pipeline benchmark. Each step has its own tests and is reviewed
 before proceeding to the next implementation PR.
+Dependent PRs may target the preceding branch so that each review shows only
+one step. Record focused review findings, tests and CI results on each PR.
 
 ## 11. Open questions
 
