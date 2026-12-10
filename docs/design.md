@@ -241,6 +241,9 @@ the first/last pixel centres or for nonfinite coordinates.
 - Adaptive threshold: mean over a window of about 1/8 of the short side,
   computed with an integral image, with a small offset. Keep the grayscale
   image too; sampling uses grayscale, not the binary image.
+  The radius is `max(2, shortSide ~/ 16)`; the window is clipped at image
+  edges. Foreground is strictly above mean + 4 or below mean − 4, producing
+  separate bright/dark masks. Constant regions are foreground in neither.
 
 ### 6.3 Locating the frame
 
