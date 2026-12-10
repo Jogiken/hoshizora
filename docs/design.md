@@ -263,7 +263,11 @@ the first/last pixel centres or for nonfinite coordinates.
    (minimum 0.8 px), then repeat side assignment once. Reject nonconvex fits.
 5. Orientation: the corner with no stroke and a compact blob (the disc) is
    top-left. Rotate the corner order accordingly.
-   Rank compact components near and just inside corners as marker candidates.
+   Verify both the open stroke and filled marker interior locally. The
+   marker may touch function dots and need not be a separate component.
+   Probe stroke presence 4–5 % along each adjacent edge, and require low
+   occupancy (<35 %). Test the marker centre and four interior points for
+   each possible profile scale (at least four of five foreground samples).
    Return up to eight oriented frames across both polarities; the symbol
    decoder must validate them before any frame is accepted.
 6. Tracking: when the previous frame was located, search first in its

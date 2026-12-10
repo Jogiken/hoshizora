@@ -52,6 +52,28 @@ void main() {
       }
     },
   );
+  test('orients a frame when foreground dots touch the marker', () {
+    final symbol = encodePacket(Uint8List(0));
+    final image = rasterizeSymbol(symbol);
+    final (bright, _) = adaptiveThreshold(image);
+    final dark = Uint8List(bright.length);
+    // Join the marker at (34.5, 34.5) to a thin cluster of foreground
+    // pixels without closing either edge of the frame.
+    for (var y = 35; y < 37; y++) {
+      bright.fillRange(y * image.width + 39, y * image.width + 85, 1);
+    }
+    final expected = knownFrame(symbol.size, 5, true).corners;
+    final frames = locateFrames(bright, dark, image.width, image.height);
+    expect(
+      frames.any(
+        (frame) => List.generate(
+          4,
+          (i) => frame.corners[i].distanceTo(expected[i]),
+        ).every((error) => error < 1.5),
+      ),
+      isTrue,
+    );
+  });
   test('blank masks and ROIs outside the frame return no candidates', () {
     final blank = Uint8List(100 * 100);
     expect(locateFrames(blank, blank, 100, 100), isEmpty);
