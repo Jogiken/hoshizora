@@ -282,6 +282,12 @@ For each profile:
    Polarity from the frame: bit = 1 where the sample is on the frame's side.
 4. Run §3.3. Stop at the first profile that decodes.
 
+The current sampler averages the centre and four axial offsets of 0.16
+modules, then uses Otsu's threshold. A known `LocatedFrame` holds four finite
+corners in pixel coordinates, clockwise from the marker, and the polarity.
+Degenerate maps and out-of-image samples fail rather than reading invalid
+pixels. Frame location is separate from this sampling step.
+
 Later improvement, only if measurements need it: refine the homography by
 maximizing sample bimodality over small corner perturbations.
 
@@ -329,6 +335,12 @@ class Homography {
   factory Homography.fromPoints(List<Point<double>> source, List<Point<double>> target);
   Point<double>? project(double x, double y);
   Homography inverted();
+}
+
+class LocatedFrame {
+  LocatedFrame(List<Point<double>> corners, {required bool isBright});
+  List<Point<double>> get corners; // copied, read-only, clockwise from marker
+  bool get isBright;
 }
 
 // Milestone 3: transfer-level API (not implemented in milestone 1).
