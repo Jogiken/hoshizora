@@ -12,10 +12,10 @@ sampled modules and decode it with the standard algorithm. Frames are
 fountain-coded, so the receiver can start at any frame and missed frames do
 not matter.
 
-> Status: the packet-level symbol codec is implemented for p10 / p15 / p20
-> (EC M, mask 0), with RS correction and debug symbol matrices cross-checked
-> against zxing2. Image processing, transfer coding and Flutter widgets are
-> not implemented yet.
+> Status: symbol coding and image-to-packet decoding are implemented for
+> p10 / p15 / p20 (EC M, mask 0), with independent synthetic camera tests
+> covering rotation, tilt, blur and noise. Transfer coding and Flutter widgets
+> are not implemented yet; real-device validation is pending.
 
 ## Packages
 
