@@ -318,7 +318,8 @@ under 30 ms on a recent laptop. Measure in a benchmark, not a unit test.
 Run `fvm dart run benchmark/image_decode.dart` from the core package. It
 excludes fixture generation, warms up 15 passes, then measures 100 full-search
 and 100 tracked passes, checking all decoded bytes. Report mean, median and
-p95; do not make wall-clock time a unit-test assertion.
+p95 (nearest rank). The median averages the two middle values when the
+sample count is even. Do not make wall-clock time a unit-test assertion.
 
 ## 7. Public API (first cut)
 

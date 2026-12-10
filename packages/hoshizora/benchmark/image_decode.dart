@@ -35,12 +35,22 @@ void main() {
       times.add(stopwatch.elapsedMicroseconds);
     }
     times.sort();
+    final (median, p95) = sortedLatencyPercentiles(times);
     final mean = times.reduce((a, b) => a + b) / times.length / 1000;
     print(
       '640x480 p15 ${tracked ? "tracking" : "full search"}: '
       'mean ${mean.toStringAsFixed(2)} ms, '
-      'median ${(times[50] / 1000).toStringAsFixed(2)} ms, '
-      'p95 ${(times[95] / 1000).toStringAsFixed(2)} ms',
+      'median ${(median / 1000).toStringAsFixed(2)} ms, '
+      'p95 ${(p95 / 1000).toStringAsFixed(2)} ms',
     );
   }
+}
+
+/// Returns the median and p95 of nonempty, sorted microsecond samples.
+(double, int) sortedLatencyPercentiles(List<int> sortedSamples) {
+  final count = sortedSamples.length;
+  final lowerMiddle = sortedSamples[(count - 1) ~/ 2];
+  final upperMiddle = sortedSamples[count ~/ 2];
+  final p95Index = (95 * count + 99) ~/ 100 - 1;
+  return ((lowerMiddle + upperMiddle) / 2, sortedSamples[p95Index]);
 }
