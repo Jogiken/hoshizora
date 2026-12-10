@@ -1,0 +1,124 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:hoshizora/hoshizora.dart';
+import 'package:test/test.dart';
+
+import 'support/rasterizer.dart';
+import 'symbol_sampler_test.dart' show knownFrame;
+
+void main() {
+  test(
+    'image -> packet, profile and original-scale corners for all profiles',
+    () {
+      final random = Random(0x1A6E);
+      for (final profile in HoshizoraProfile.values) {
+        final packet = Uint8List.fromList(
+          List.generate(profile.byteCapacity, (_) => random.nextInt(256)),
+        );
+        for (final bright in [true, false]) {
+          final image = rasterizeSymbol(
+            encodePacket(packet, profile: profile),
+            moduleSize: 8,
+            bright: bright,
+          );
+          final before = Uint8List.fromList(image.bytes);
+          final result = HoshizoraImageDecoder().decode(image);
+          expect(
+            result.isSuccess,
+            isTrue,
+            reason: '$profile $bright ${result.failure}',
+          );
+          expect(result.packet, packet);
+          expect(result.profile, profile);
+          expect(result.failure, isNull);
+          expect(() => result.packet![0] = 0, throwsUnsupportedError);
+          final expected = knownFrame(profile.size, 8, bright);
+          for (var i = 0; i < 4; i++) {
+            expect(
+              result.frame!.corners[i].distanceTo(expected.corners[i]),
+              lessThan(1.5),
+            );
+          }
+          expect(image.bytes, before);
+        }
+      }
+    },
+  );
+  test(
+    'tracks small motion and falls back after a large move on the same canvas',
+    () {
+      final packet = Uint8List.fromList([1, 2, 3]);
+      final source = rasterizeSymbol(
+        encodePacket(packet, profile: HoshizoraProfile.p10),
+        moduleSize: 3,
+      );
+      final decoder = HoshizoraImageDecoder();
+      for (final left in [10, 15, 400]) {
+        final bytes = Uint8List(647 * 480)..fillRange(0, 647 * 480, 32);
+        for (var y = 0; y < source.height; y++) {
+          bytes.setRange(
+            (y + 100) * 647 + left,
+            (y + 100) * 647 + left + source.width,
+            source.bytes,
+            y * source.rowStride,
+          );
+        }
+        final result = decoder.decode(
+          LuminanceImage(bytes: bytes, width: 640, height: 480, rowStride: 647),
+        );
+        expect(result.packet, packet);
+        expect(
+          result.frame!.corners.first.distanceTo(Point(left + 18.0, 118.0)),
+          lessThan(1.5),
+        );
+      }
+      decoder.reset();
+      expect(decoder.decode(source).packet, packet);
+    },
+  );
+  test(
+    'uniform input has a failure result and does not poison subsequent images',
+    () {
+      final decoder = HoshizoraImageDecoder();
+      for (final value in [0, 127, 255]) {
+        final result = decoder.decode(
+          LuminanceImage(
+            bytes: Uint8List(100)..fillRange(0, 100, value),
+            width: 10,
+            height: 10,
+          ),
+        );
+        expect(result.isSuccess, isFalse);
+        expect(result.failure, ImageDecodeFailure.noFrame);
+        expect(result.packet, isNull);
+        expect(result.profile, isNull);
+        expect(result.frame, isNull);
+      }
+      expect(
+        decoder.decode(rasterizeSymbol(encodePacket(Uint8List(0)))).packet,
+        isEmpty,
+      );
+    },
+  );
+  test('a visible frame with blank data reports symbolRejected', () {
+    final image = rasterizeSymbol(encodePacket(Uint8List(0)));
+    final bytes = Uint8List.fromList(image.bytes);
+    for (var y = 38; y < 423; y++) {
+      bytes.fillRange(y * image.width + 38, y * image.width + 423, 18);
+    }
+    for (var y = 26; y < 44; y++) {
+      bytes.setRange(
+        y * image.width + 26,
+        y * image.width + 44,
+        image.bytes,
+        y * image.width + 26,
+      );
+    }
+    final result = HoshizoraImageDecoder().decode(
+      LuminanceImage(bytes: bytes, width: image.width, height: image.height),
+    );
+    expect(result.isSuccess, isFalse);
+    expect(result.failure, ImageDecodeFailure.symbolRejected);
+  });
+}

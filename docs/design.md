@@ -297,6 +297,12 @@ corners in pixel coordinates, clockwise from the marker, and the polarity.
 Degenerate maps and out-of-image samples fail rather than reading invalid
 pixels. Frame location is separate from this sampling step.
 
+`HoshizoraImageDecoder.decode` connects preprocessing, location and sampling
+to the symbol codec. It returns one packet and profile with frame corners in
+original input coordinates, or `noFrame` / `symbolRejected`. It stores only a
+location hint: try a 20 % expanded local region, then the full image on any
+unsuccessful local decode. Failure clears the hint; `reset()` clears it too.
+
 Later improvement, only if measurements need it: refine the homography by
 maximizing sample bimodality over small corner perturbations.
 
@@ -350,6 +356,22 @@ class LocatedFrame {
   LocatedFrame(List<Point<double>> corners, {required bool isBright});
   List<Point<double>> get corners; // copied, read-only, clockwise from marker
   bool get isBright;
+}
+
+class HoshizoraImageDecoder {
+  HoshizoraImageDecoder();
+  ImageDecodeResult decode(LuminanceImage image);
+  void reset();
+}
+
+enum ImageDecodeFailure { noFrame, symbolRejected }
+
+class ImageDecodeResult {
+  bool get isSuccess;
+  Uint8List? get packet;
+  HoshizoraProfile? get profile;
+  LocatedFrame? get frame;
+  ImageDecodeFailure? get failure;
 }
 
 // Milestone 3: transfer-level API (not implemented in milestone 1).
