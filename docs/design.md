@@ -443,6 +443,9 @@ Every milestone lands with tests. Use fixed seeds everywhere.
   Gaussian noise, and a mild moiré pattern. Assert decode success rates per
   condition band (e.g. ≥ 99 % for mild, ≥ 80 % for harsh) over fixed-seed
   batches.
+  Camera effects are tested separately: a separable Gaussian kernel, then
+  gamma/gain/offset, fixed-seed Gaussian noise and a low-amplitude sinusoidal
+  moiré signal. Padding is not part of the visible pixels in any operation.
 - Fountain: random loss 0–60 % and random order; transfers complete; record
   the overhead (frames needed / `K`) and assert it stays under a bound.
 - End to end: payload → encoder → rasterizer → synthetic camera → receiver →
