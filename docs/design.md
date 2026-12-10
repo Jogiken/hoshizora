@@ -248,6 +248,8 @@ the first/last pixel centres or for nonfinite coordinates.
 ### 6.3 Locating the frame
 
 1. Connected components on the binary image (both polarities).
+   Use 8-neighbour connectivity; components below five pixels are ignored.
+   A tracking search clips both seeds and traversal to its search rectangle.
 2. Candidate = a thin component whose bounding box is roughly square and whose
    pixels lie mostly near the bounding box edges.
 3. For each side, collect boundary pixels and fit a line (least squares, then
