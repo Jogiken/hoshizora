@@ -77,13 +77,20 @@ dependency-free keeps the license clean (§9).
 ### 3.3 Decoding a symbol
 
 Input: the `N × N` bits sampled from the image, only data modules meaningful.
+The packet-level API represents this as a row-major `Uint8List` of length
+`N × N`, with values 0 or 1 at data modules. Function-module values are ignored.
 
 1. Unmask data modules (mask 0).
 2. Read codewords in zigzag order, de-interleave into blocks.
-3. RS-decode each block (Berlekamp–Massey + Chien + Forney, or
-   Peterson–Gorenstein–Zierler; errors only is fine to start, erasures later
-   if sampling confidence is used).
-4. Parse byte mode: mode `0100`, count, bytes. Any other mode → reject.
+3. RS-decode each block (Berlekamp–Massey for the locator, Chien search for
+   positions, and a GF(256) Vandermonde solve for magnitudes; errors only,
+   erasures later if sampling confidence is used). The magnitude system has
+   at most 13 unknowns for the supported profiles.
+4. Parse exactly one byte-mode segment: mode `0100`, count, bytes. Any other
+   initial mode → reject. Reject a count larger than the profile capacity,
+   or a tail that differs from §3.2's zero terminator and alternating padding
+   (including additional segments). Remainder bits are not codewords and
+   their sampled binary values are ignored.
 
 Return the packet bytes, or a failure reason (for tests and statistics).
 
@@ -146,6 +153,11 @@ alignment, format information for EC M / mask 0, version information for
 V ≥ 7) instead of random fill. The result is a valid ISO/IEC 18004 symbol that any reader
 can scan. Use it in tests to cross-check the encoder against an independent
 decoder.
+
+At milestone 1, `HoshizoraSymbol.toDebugBits()` returns these complete
+`N × N` row-major bits without a quiet zone. A renderer adds the four-module
+white quiet zone required for scanning. The independent decoder test may read
+the bit matrix directly; no rasterizer or image pipeline is required yet.
 
 ### 4.6 Timing
 
@@ -266,9 +278,26 @@ under 30 ms on a recent laptop. Measure in a benchmark, not a unit test.
 
 ```dart
 enum HoshizoraProfile { p10, p15, p20 }
+// Properties: int version, int size, int byteCapacity.
 
 class SymbolLayout { ... }              // exists
 
+// Milestone 1: packet-level symbol codec, with no transfer header added.
+HoshizoraSymbol encodePacket(Uint8List packet, {HoshizoraProfile profile = HoshizoraProfile.p15});
+SymbolDecodeResult decodeSymbolBits(Uint8List bits, {HoshizoraProfile profile = HoshizoraProfile.p15});
+
+enum SymbolDecodeFailure {
+  invalidDimensions, invalidBit, reedSolomon,
+  unsupportedMode, invalidLength, invalidPadding,
+}
+
+class SymbolDecodeResult {
+  bool get isSuccess;
+  Uint8List? get packet;              // read-only; non-null on success
+  SymbolDecodeFailure? get failure;  // non-null on failure
+}
+
+// Milestone 3: transfer-level API (not implemented in milestone 1).
 class HoshizoraEncoder {
   HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId});
   int get sourceSymbolCount;
@@ -276,9 +305,12 @@ class HoshizoraEncoder {
 }
 
 class HoshizoraSymbol {
+  HoshizoraProfile get profile;
   int get size;                        // N
   SymbolLayout get layout;
+  Uint8List get bits;                   // read-only N×N bits, row-major
   bool isDark(int x, int y);           // after masking; meaningful for data modules
+  Uint8List toDebugBits();           // fresh complete symbol matrix, no quiet zone
 }
 
 class HoshizoraReceiver {
@@ -347,8 +379,9 @@ Every milestone lands with tests. Use fixed seeds everywhere.
 ## 10. Milestones
 
 1. **Symbol codec**: EC table, GF(256), RS encode/decode, placement, masking,
-   byte mode; `HoshizoraEncoder.symbolAt` and bit-level decode; zxing2
-   cross-check.
+   byte mode; packet-level `encodePacket`, `HoshizoraSymbol` and
+   `decodeSymbolBits`; debug symbol bits and zxing2 cross-check. Transfer-level
+   `HoshizoraEncoder.symbolAt` belongs to milestone 3.
 2. **Rasterizer and locator**: test rasterizer, synthetic camera transforms,
    frame locator, homography, sampler; image → packet round trip.
 3. **Transfer layer**: packet header, LT encoder/decoder, CRC, receiver state.

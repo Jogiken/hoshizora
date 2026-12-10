@@ -43,7 +43,8 @@ class EcBlocks {
 /// EC M configurations for the supported versions.
 ///
 /// Source: ISO/IEC 18004:2006, §6.5.1, Table 9 (error correction
-/// characteristics). Remainder bits: §6.4.10. The numerical table entries
+/// characteristics). Remainder counts complete the data-module capacity.
+/// The numerical table entries
 /// are also independently checkable in ZXing's Version table:
 /// https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/qrcode/decoder/Version.java
 /// These are standard parameters; no implementation code is ported.

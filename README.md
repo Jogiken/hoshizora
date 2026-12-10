@@ -12,8 +12,10 @@ sampled modules and decode it with the standard algorithm. Frames are
 fountain-coded, so the receiver can start at any frame and missed frames do
 not matter.
 
-> Status: early work in progress. Nothing here can encode or decode a transfer
-> yet.
+> Status: the packet-level symbol codec is implemented for p10 / p15 / p20
+> (EC M, mask 0), with RS correction and debug symbol matrices cross-checked
+> against zxing2. Image processing, transfer coding and Flutter widgets are
+> not implemented yet.
 
 ## Packages
 
