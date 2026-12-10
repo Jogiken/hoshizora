@@ -1,0 +1,12 @@
+name: hoshizora_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+workspace:
+  - packages/hoshizora
+  - packages/hoshizora_flutter
+
+dev_dependencies:
+  lints: ^6.0.0

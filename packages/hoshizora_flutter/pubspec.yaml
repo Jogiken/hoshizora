@@ -1,0 +1,19 @@
+name: hoshizora_flutter
+description: Flutter widgets that display and scan hoshizora animated 2D symbol transfers.
+version: 0.0.1
+repository: https://github.com/Jogiken/hoshizora
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hoshizora: ^0.0.1
+
+dev_dependencies:
+  lints: ^6.0.0
