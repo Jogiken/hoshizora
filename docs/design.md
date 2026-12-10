@@ -315,6 +315,11 @@ maximizing sample bimodality over small corner perturbations.
 On the Dart VM, a full pipeline pass on a 640×480 luminance image SHOULD take
 under 30 ms on a recent laptop. Measure in a benchmark, not a unit test.
 
+Run `fvm dart run benchmark/image_decode.dart` from the core package. It
+excludes fixture generation, warms up 15 passes, then measures 100 full-search
+and 100 tracked passes, checking all decoded bytes. Report mean, median and
+p95; do not make wall-clock time a unit-test assertion.
+
 ## 7. Public API (first cut)
 
 `package:hoshizora` (pure Dart):
@@ -446,6 +451,24 @@ Every milestone lands with tests. Use fixed seeds everywhere.
   Camera effects are tested separately: a separable Gaussian kernel, then
   gamma/gain/offset, fixed-seed Gaussian noise and a low-amplitude sinusoidal
   moiré signal. Padding is not part of the visible pixels in any operation.
+
+Image quality qualification uses 100 fixed-seed cases **per profile and per
+band**, not an aggregate rate. Both polarities alternate, rotation spans the
+full circle, and module size is 3–8 px before downscaling. The original
+100-case parameter sequence is retained as the prefix of each 300-case band.
+Accepted packets must always match the source bytes. The image decoder is never given
+ground-truth corners from the fixture.
+
+| condition | mild | harsh |
+| --- | --- | --- |
+| tilt in a random direction | 0–15° | 0–35° |
+| Gaussian blur σ | 0–0.35 px | 0.5–1 px |
+| Gaussian noise σ | 0–2 | 0–5 |
+| gamma | 0.8–1.2 | 0.65–1.5 |
+| gain | 0.8–1.1 | 0.65–1.1 |
+| offset | −10–10 | −20–20 |
+| moiré amplitude | 1 | 3 |
+| required rate for each profile | ≥99 % | ≥80 % |
 - Fountain: random loss 0–60 % and random order; transfers complete; record
   the overhead (frames needed / `K`) and assert it stays under a bound.
 - End to end: payload → encoder → rasterizer → synthetic camera → receiver →
