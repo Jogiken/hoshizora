@@ -263,6 +263,9 @@ the first/last pixel centres or for nonfinite coordinates.
    (minimum 0.8 px), then repeat side assignment once. Reject nonconvex fits.
 5. Orientation: the corner with no stroke and a compact blob (the disc) is
    top-left. Rotate the corner order accordingly.
+   Rank compact components near and just inside corners as marker candidates.
+   Return up to eight oriented frames across both polarities; the symbol
+   decoder must validate them before any frame is accepted.
 6. Tracking: when the previous frame was located, search first in its
    neighborhood (expanded by 20 %) and fall back to the full image.
 
