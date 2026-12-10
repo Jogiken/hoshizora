@@ -188,8 +188,9 @@ The rest of the packet is one encoding symbol of `T` bytes, where
 
 ### 5.2 Fountain code
 
-LT code over `K = ceil(length / T)` source symbols (the payload zero-padded to
-`K × T`).
+LT code over `K = max(1, ceil(length / T))` source symbols (the payload
+zero-padded to `K × T`). An empty payload carries one all-zero source symbol
+with length and CRC both zero.
 
 - ESI `0 … K−1` are systematic: the encoding symbol is source symbol `ESI`.
   With no loss the receiver finishes after exactly `K` frames.
