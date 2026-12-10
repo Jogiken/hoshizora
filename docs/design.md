@@ -432,6 +432,8 @@ Every milestone lands with tests. Use fixed seeds everywhere.
   style into a luminance buffer (anti-aliased discs and stroke are enough).
   The drawing fixture uses analytic shapes and 2×2 subpixel averaging, with
   fixed-seed function fill. It does not use production homography code.
+  Synthetic projection uses a separate pinhole ray/plane intersection and
+  reference pixel resampler, without production Homography or sample methods.
 - Synthetic images: apply a random homography (tilt up to 35°, rotation any,
   module size 3–8 px), Gaussian blur (σ up to 1 px), gain/offset and gamma,
   Gaussian noise, and a mild moiré pattern. Assert decode success rates per
