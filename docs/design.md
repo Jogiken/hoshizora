@@ -87,6 +87,13 @@ Input: the `N × N` bits sampled from the image, only data modules meaningful.
 
 Return the packet bytes, or a failure reason (for tests and statistics).
 
+RS correction is guaranteed only through `t = floor(EC codewords / 2)`
+erroneous bytes per block. Reject a locator outside that radius, a root count
+mismatch, or nonzero syndromes after correction. Beyond the radius, RS alone
+cannot guarantee detection: a received word can be `t + 1` errors from the
+original and `t` errors from another valid codeword. Packet integrity requires
+the transfer-layer CRC (§5.2); the symbol layer does not add a checksum.
+
 ## 4. Visual format
 
 All lengths in this section are in modules. The reference rendering is
@@ -305,7 +312,10 @@ Every milestone lands with tests. Use fixed seeds everywhere.
 
 - Layout: done (`test/layout_test.dart`).
 - GF(256) and RS: known vectors; random messages with up to `t` errors per
-  block are corrected, `t + 1` are detected or rejected.
+  block are corrected. Every sample in the fixed-seed `t + 1` random-error
+  batches must be rejected (no accepting an incorrect result). This is not a
+  guarantee for every possible beyond-radius error pattern; also test the
+  ambiguity described in §3.3 explicitly.
 - Symbol codec: encode → decode round trip for every profile with random
   packets. Cross-check: render a debug-mode symbol (§4.5) and decode it with
   `zxing2` as a **dev dependency only**; the bytes must match.

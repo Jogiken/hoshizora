@@ -2,3 +2,4 @@
 library;
 
 export 'src/layout.dart';
+export 'src/profile.dart';
