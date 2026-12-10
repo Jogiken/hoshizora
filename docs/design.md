@@ -225,6 +225,13 @@ A luminance plane: `Uint8List bytes, int width, int height, int rowStride`.
 This is the Y plane of the camera's YUV420 / NV21 / BGRA-converted image. The
 core package never sees camera APIs.
 
+`LuminanceImage` borrows the buffer without modifying it. Its constructor
+validates positive dimensions, `rowStride ≥ width`, and enough bytes through
+the last visible pixel (padding after the final row is optional). The caller
+keeps the buffer unchanged while sampling. Pixel centres are `(x + 0.5,
+y + 0.5)`; `sample(x, y)` uses bilinear interpolation and returns null outside
+the first/last pixel centres or for nonfinite coordinates.
+
 ### 6.2 Pre-processing
 
 - Downscale so the long side is about 640 px (box filter).
@@ -295,6 +302,16 @@ class SymbolDecodeResult {
   bool get isSuccess;
   Uint8List? get packet;              // read-only; non-null on success
   SymbolDecodeFailure? get failure;  // non-null on failure
+}
+
+// Milestone 2, input foundation.
+class LuminanceImage {
+  LuminanceImage({required Uint8List bytes, required int width, required int height, int? rowStride});
+  Uint8List get bytes;               // borrowed input
+  int get width;
+  int get height;
+  int get rowStride;                 // defaults to width
+  double? sample(double x, double y);
 }
 
 // Milestone 3: transfer-level API (not implemented in milestone 1).
@@ -390,6 +407,12 @@ Every milestone lands with tests. Use fixed seeds everywhere.
 5. **Scanner widget** with the camera stream and an isolate; measure on real
    iOS and Android devices; pick the default profile and frame rate.
 6. **Release prep**: API docs, pub.dev metadata, make the repository public.
+
+Milestone 2 is split into focused implementation PRs: luminance input and
+bilinear sampling; homography; preprocessing; test rasterizer; sampling from
+a known frame; frame location and tracking; synthetic-image success rates
+and the pipeline benchmark. Each step has its own tests and is reviewed
+before proceeding to the next implementation PR.
 
 ## 11. Open questions
 
