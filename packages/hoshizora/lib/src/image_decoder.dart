@@ -1,0 +1,119 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'frame_locator.dart';
+import 'frame.dart';
+import 'luminance_image.dart';
+import 'downscale.dart';
+import 'threshold.dart';
+import 'symbol_sampler.dart';
+import 'profile.dart';
+import 'symbol.dart';
+
+/// Why an image did not produce a packet.
+enum ImageDecodeFailure {
+  /// No frame with an orientation marker was located.
+  noFrame,
+
+  /// Frame candidates were found but none decoded under a supported profile.
+  symbolRejected,
+}
+
+/// A decoded packet and its location, or an image-level failure.
+class ImageDecodeResult {
+  ImageDecodeResult._success(this.packet, this.profile, this.frame)
+    : failure = null;
+  const ImageDecodeResult._failure(this.failure)
+    : packet = null,
+      profile = null,
+      frame = null;
+
+  /// Read-only packet bytes, or null on failure.
+  final Uint8List? packet;
+
+  /// Accepted profile, or null on failure.
+  final HoshizoraProfile? profile;
+
+  /// Frame in original input pixel coordinates, or null on failure.
+  final LocatedFrame? frame;
+
+  /// Failure reason, or null on success.
+  final ImageDecodeFailure? failure;
+
+  /// Whether a packet was decoded.
+  bool get isSuccess => packet != null;
+}
+
+/// Locates the custom frame and decodes one packet from a luminance image.
+///
+/// A successful location guides the next search; every unsuccessful tracked
+/// search falls back to the full image. No transfer state is accumulated.
+class HoshizoraImageDecoder {
+  /// Creates a decoder with no tracked frame.
+  HoshizoraImageDecoder();
+  LocatedFrame? _previous;
+  int _width = 0, _height = 0;
+
+  /// Clears the location hint used for the next image.
+  void reset() {
+    _previous = null;
+  }
+
+  /// Decodes an image without modifying its borrowed pixel buffer.
+  ImageDecodeResult decode(LuminanceImage input) {
+    final image = downscale(input);
+    final (bright, dark) = adaptiveThreshold(image);
+    final regions = <List<int>?>[];
+    if (_previous != null && _width == image.width && _height == image.height) {
+      final points = _previous!.corners;
+      final left = points.map((p) => p.x).reduce(min),
+          right = points.map((p) => p.x).reduce(max);
+      final top = points.map((p) => p.y).reduce(min),
+          bottom = points.map((p) => p.y).reduce(max);
+      regions.add([
+        (left - (right - left) * .2).floor(),
+        (top - (bottom - top) * .2).floor(),
+        (right + (right - left) * .2).ceil(),
+        (bottom + (bottom - top) * .2).ceil(),
+      ]);
+    }
+    regions.add(null);
+    var sawFrame = false;
+    for (final region in regions) {
+      final frames = locateFrames(
+        bright,
+        dark,
+        image.width,
+        image.height,
+        region: region,
+      );
+      sawFrame |= frames.isNotEmpty;
+      for (final frame in frames) {
+        for (final profile in HoshizoraProfile.values) {
+          final bits = sampleFrame(image, frame, profile);
+          if (bits == null) continue;
+          final result = decodeSymbolBits(bits, profile: profile);
+          if (!result.isSuccess) continue;
+          _previous = frame;
+          _width = image.width;
+          _height = image.height;
+          return ImageDecodeResult._success(
+            result.packet,
+            profile,
+            LocatedFrame([
+              for (final p in frame.corners)
+                Point(
+                  p.x * input.width / image.width,
+                  p.y * input.height / image.height,
+                ),
+            ], isBright: frame.isBright),
+          );
+        }
+      }
+    }
+    _previous = null;
+    return ImageDecodeResult._failure(
+      sawFrame ? ImageDecodeFailure.symbolRejected : ImageDecodeFailure.noFrame,
+    );
+  }
+}
