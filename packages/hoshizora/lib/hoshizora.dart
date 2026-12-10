@@ -6,3 +6,4 @@ export 'src/profile.dart';
 export 'src/symbol.dart';
 export 'src/luminance_image.dart';
 export 'src/homography.dart';
+export 'src/frame.dart';
