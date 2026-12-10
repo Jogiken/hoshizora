@@ -257,6 +257,10 @@ the first/last pixel centres or for nonfinite coordinates.
    by dropping the 15 % of points nearest each end of a side.
 4. Intersect the four lines → four corner points of the sharp square through
    the stroke centerline.
+   Estimate orientation from a convex-hull minimum-area rectangle. Candidate
+   fill density is 0.5–18 %, shortest side at least 32 px and aspect ratio at
+   most 2.2. Fit total-least-squares lines, reject residuals beyond 2.5 RMS
+   (minimum 0.8 px), then repeat side assignment once. Reject nonconvex fits.
 5. Orientation: the corner with no stroke and a compact blob (the disc) is
    top-left. Rotate the corner order accordingly.
 6. Tracking: when the previous frame was located, search first in its
