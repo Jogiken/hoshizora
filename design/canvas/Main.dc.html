@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>粒子の環</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ffd400}a:hover{color:#ffe566}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes tw{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1)}}
+.ring{position:absolute;inset:0;animation:spin 22s linear infinite}
+.ring.rev{animation-duration:34s;animation-direction:reverse}
+.pt{position:absolute;border-radius:50%;animation:tw 2.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.ring,.pt{animation:none}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 64px 28px 40px; background: radial-gradient(120% 70% at 50% 42%, #1c1d22 0%, #0d0e10 70%); color: #f4f4f2; font-family: 'Zen Kaku Gothic New', system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 28px">
+<div style="align-self: stretch; display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 900">データを移す</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.6; color: #b9bac0">新しい端末で「受け取る」を開き、カメラをこの画面に向けてください。</p>
+</div>
+<div style="position: relative; width: 330px; height: 330px; flex: none">
+<div class="ring">
+<sc-for list="{{outer}}" as="p" hint-placeholder-count="40">
+<span class="pt" style="{{p.style}}"></span>
+</sc-for>
+</div>
+<div class="ring rev">
+<sc-for list="{{inner}}" as="p" hint-placeholder-count="30">
+<span class="pt" style="{{p.style}}"></span>
+</sc-for>
+</div>
+<div style="position: absolute; left: 60px; top: 60px; width: 210px; height: 210px; border-radius: 22px; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 24px 60px rgba(255,212,0,.18)">
+<dc-import name="PlainSymbol" color="#14161a" plate="#ffffff" dot-scale="{{ 0.85 }}" hint-size="210px,210px"></dc-import>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+<p style="margin: 0; font-size: 13px; color: #8d8e95">受け取る側で入力する番号</p>
+<p style="margin: 0; font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: #ffd400">418 207</p>
+</div>
+<div style="flex: 1"></div>
+<button type="button" style="min-height: 48px; padding: 0 32px; border-radius: 999px; border: 1px solid #3a3b42; background: transparent; color: #f4f4f2; font: inherit; font-size: 16px">やめる</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#ffd400","options":["#ffd400","#0080cc","#ff6b4a","#7ad1a8"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#ffd400';
+const rnd = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const ring = (count, radius, spread, seed, colors) => Array.from({ length: count }, (_, i) => {
+const a = (i / count) * Math.PI * 2 + rnd(i + seed) * 0.3;
+const r = radius + (rnd(i * 3 + seed) - 0.5) * spread;
+const size = 2 + rnd(i * 7 + seed) * 4;
+const x = 165 + Math.cos(a) * r - size / 2;
+const y = 165 + Math.sin(a) * r - size / 2;
+const c = colors[i % colors.length];
+return { style: `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;background:${c};box-shadow:0 0 ${(size * 2).toFixed(0)}px ${c};animation-delay:-${(rnd(i + seed * 5) * 2.6).toFixed(2)}s` };
+});
+return {
+outer: ring(44, 150, 22, 1, [accent, accent, '#ffffff']),
+inner: ring(30, 126, 10, 9, ['#4fb3ff', accent]),
+};
+}
+}
+</script>
+</body>
+</html>

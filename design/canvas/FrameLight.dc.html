@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>枠つき・紙</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0067a8}a:hover{color:#004f82}
+@keyframes spin{to{transform:rotate(360deg)}}
+.halo{position:absolute;inset:-24px;border-radius:50%;filter:blur(36px);opacity:.55;animation:spin 16s linear infinite}
+@media (prefers-reduced-motion: reduce){.halo{animation:none}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 64px 28px 40px; background: #fbfaf6; color: #15171c; font-family: 'Zen Kaku Gothic New', system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 32px">
+<div style="align-self: stretch; display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 900">データを移す</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.6; color: #5a5d66">新しい端末で「受け取る」を開き、青い枠がカメラに収まるように向けてください。</p>
+</div>
+<div style="position: relative; width: 300px; height: 300px; flex: none; margin-top: 12px">
+<div class="halo" style="background: conic-gradient(from 0deg, #0080cc, {{accent}}, #b8e3ff, #0080cc)"></div>
+<div style="position: absolute; inset: 0; border-radius: 30px; box-shadow: 0 18px 50px rgba(0,64,110,.18)">
+<dc-import name="FrameSymbol" dot="#15171c" accent="#0080cc" plate="#ffffff" dot-scale="{{ 0.6 }}" hint-size="300px,300px"></dc-import>
+</div>
+</div>
+<div style="align-self: stretch; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: #5a5d66">
+<span>メモ 23 件・設定 4 件</span>
+<span style="white-space: nowrap; font-variant-numeric: tabular-nums">約 15 秒</span>
+</div>
+<div style="height: 6px; border-radius: 3px; background: #e7e5de; overflow: hidden">
+<div style="width: 38%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #0080cc, {{accent}})"></div>
+</div>
+</div>
+<div style="flex: 1"></div>
+<button type="button" style="min-height: 48px; padding: 0 32px; border-radius: 999px; border: 1px solid #d6d3ca; background: #ffffff; color: #15171c; font: inherit; font-size: 16px">やめる</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#ffd400","options":["#ffd400","#ff6b4a","#7ad1a8","#b48cff"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#ffd400' };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+# hoshizora design
+
+This document is the implementation spec. Read it fully before writing code.
+Where it says MUST, the encoder and decoder have to agree exactly; everything
+else is a recommendation that may be tuned with measurements.
+
+## 1. Goal
+
+Move a payload of a few KB to a few hundred KB from one device's screen to
+another device's camera, with no network, in a code that does not look like a
+standard two-dimensional symbol.
+
+- Each displayed frame is a standard ISO/IEC 18004 Model 2 symbol, but
+  only its data modules are drawn. Function patterns (finders, separators,
+  timing, alignment, format and version information) are not drawn as such.
+- The symbol is located by a custom frame around it (§4), not by finders.
+- Frames are fountain coded (§5): the receiver can start at any frame, frames
+  can arrive in any order, and lost frames only cost time.
+
+Non-goals for now: compatibility with ordinary ISO/IEC 18004 readers, color multiplexing
+(several symbols in RGB channels), encryption (the app may encrypt the payload
+before handing it over), compression (same).
+
+## 2. Terms
+
+| Term | Meaning |
+| --- | --- |
+| module | One cell of the symbol grid. Coordinates `(x, y)`, `x` = column, `y` = row, origin top-left, `0 ≤ x, y < N` |
+| `N` | Modules per side, `4V + 17` for version `V` |
+| data module | A module that is not a function module. `SymbolLayout.isFunction` (already implemented) decides this |
+| symbol | The `N × N` bit matrix of one frame |
+| profile | The fixed tuple (version, EC level, mask) used for every frame of a transfer |
+| packet | The bytes carried by one symbol: header + one encoding symbol of the fountain code |
+| plate | The background area the symbol is drawn on, bounded by the frame |
+
+## 3. Symbol layer
+
+### 3.1 Profiles
+
+The receiver does not read format or version information, so the profile is
+fixed in advance. Profiles are a closed list known to both sides:
+
+| id | version | N | EC | mask | byte-mode capacity |
+| --- | --- | --- | --- | --- | --- |
+| `p10` | 10 | 57 | M | 0 | 213 |
+| `p15` | 15 | 77 | M | 0 | 412 |
+| `p20` | 20 | 97 | M | 0 | 666 |
+
+Capacities are the ISO byte-mode figures; verify them in tests against the EC
+block table. The receiver tries every profile on each image (§6.5); the list
+MUST stay short. `p15` is the default until real-device measurements say
+otherwise. Mask is fixed to pattern 0 (`(x + y) % 2 == 0`): no standard reader
+needs to see the symbol, so mask penalty scoring is pointless.
+
+### 3.2 Encoding a packet into a symbol
+
+Standard ISO/IEC 18004 Model 2, byte mode, exactly as ISO/IEC 18004 specifies, so that a symbol
+rendered *with* function patterns (debug mode, §4.5) is readable by any ISO/IEC 18004
+reader:
+
+1. Bit stream: mode indicator `0100`, character count (8 bits for V1–9, 16 bits
+   for V10–40), packet bytes, terminator (up to 4 zero bits), pad to a byte
+   boundary, then pad codewords `0xEC 0x11` alternating up to the data
+   codeword count.
+2. Split into EC blocks per the version/EC table, compute Reed–Solomon EC
+   codewords over GF(256) with primitive polynomial `0x11D`, interleave data
+   codewords then EC codewords.
+3. Place bits in the standard zigzag order over data modules (skip column 6),
+   including remainder bits (zeros).
+4. Apply mask 0 to data modules only.
+
+Implement this ourselves in `packages/hoshizora` (roughly: EC block table,
+GF(256) arithmetic, RS encode, placement). Do not depend on a symbol-codec package at
+runtime: we need exact control of mask and layout, and keeping the core
+dependency-free keeps the license clean (§9).
+
+### 3.3 Decoding a symbol
+
+Input: the `N × N` bits sampled from the image, only data modules meaningful.
+
+1. Unmask data modules (mask 0).
+2. Read codewords in zigzag order, de-interleave into blocks.
+3. RS-decode each block (Berlekamp–Massey + Chien + Forney, or
+   Peterson–Gorenstein–Zierler; errors only is fine to start, erasures later
+   if sampling confidence is used).
+4. Parse byte mode: mode `0100`, count, bytes. Any other mode → reject.
+
+Return the packet bytes, or a failure reason (for tests and statistics).
+
+## 4. Visual format
+
+All lengths in this section are in modules. The reference rendering is
+`design/canvas/FrameSymbol.dc.html`.
+
+### 4.1 Plate and frame
+
+- The plate is the square `[-3.5, N + 3.5]²`. Its color is uniform.
+- The frame is a rounded square whose stroke centerline runs from
+  `(-1.5, -1.5)` to `(N + 1.5, N + 1.5)`, corner radius `3`, stroke width
+  `0.7` (MUST be at least `0.5`).
+- Orientation: the frame path is open at the top-left corner. It starts at
+  `(4.5, -1.5)` and runs clockwise around to `(-1.5, 4.5)`, so the top-left
+  corner arc and the straight parts next to it are missing. A filled disc of
+  radius `1.5` centered at `(-0.6, -0.6)` marks that corner.
+- The frame and the disc use the accent color. Its luminance MUST be on the
+  same side as the data dots (both brighter or both darker than the plate).
+
+### 4.2 Data modules
+
+- A data module whose bit is 1 (after masking) is drawn as a filled disc
+  centered at `(x + 0.5, y + 0.5)`. Recommended radius `0.3`; MUST be at least
+  `0.25` and at most `0.5`.
+- A bit of 0 draws nothing at the center.
+- Dot colors may vary per dot (the canvas uses the accent color for ~18 % of
+  dots) as long as every dot keeps the polarity of §4.1.
+
+### 4.3 Function modules
+
+The renderer MUST NOT leave function modules visibly empty, or the finder
+regions read as holes. Fill each function module with a dot of the data dot
+style with probability 0.5, chosen independently per frame from a PRNG seeded
+by the frame index. The decoder ignores them.
+
+### 4.4 Decoration
+
+- Inside the plate, decoration MUST NOT enter the sampling disc of any module
+  (radius `0.25` around each module center). Small faint dots centered on
+  module corners (integer coordinates) with radius ≤ `0.18` are allowed; the
+  canvas uses them for the star-field texture.
+- Outside the plate anything goes: particles, glows, gradients, motion.
+- Contrast: luminance difference between plate and dots SHOULD be at least
+  40 in CIE L*. Expose this as a check in the style object so apps get an
+  assertion in debug builds.
+
+### 4.5 Debug mode
+
+A renderer option draws the real function patterns (finders, timing,
+alignment, format information for EC M / mask 0, version information for
+V ≥ 7) instead of random fill. The result is a valid ISO/IEC 18004 symbol that any reader
+can scan. Use it in tests to cross-check the encoder against an independent
+decoder.
+
+### 4.6 Timing
+
+- Recommended 8 frames per second; configurable 4–15.
+- Switch frames instantly. Cross-fading creates mixed frames that fail RS and
+  waste receiver time.
+- Animation of decoration outside the plate is free and independent of the
+  frame clock.
+
+## 5. Transfer layer
+
+### 5.1 Packet format
+
+All integers big-endian. Header is 20 bytes:
+
+| offset | size | field |
+| --- | --- | --- |
+| 0 | 2 | magic `0x48 0x5A` ("HZ") |
+| 2 | 1 | format version, `1` |
+| 3 | 1 | flags, `0` (reserved) |
+| 4 | 4 | transfer id, random per transfer |
+| 8 | 4 | payload length in bytes |
+| 12 | 4 | CRC-32 (IEEE) of the whole payload |
+| 16 | 4 | encoding symbol id (ESI) |
+
+The rest of the packet is one encoding symbol of `T` bytes, where
+`T = capacity(profile) − 20`. All packets of a transfer have the same length.
+
+### 5.2 Fountain code
+
+LT code over `K = ceil(length / T)` source symbols (the payload zero-padded to
+`K × T`).
+
+- ESI `0 … K−1` are systematic: the encoding symbol is source symbol `ESI`.
+  With no loss the receiver finishes after exactly `K` frames.
+- ESI `≥ K`: degree `d` and neighbor set from a PRNG; the encoding symbol is
+  the XOR of the chosen source symbols.
+- PRNG MUST be mulberry32 with explicit 32-bit masking (so it behaves the same
+  on the VM and on the web), seeded with `transferId XOR (ESI × 0x9E3779B9)`
+  masked to 32 bits. First draw → degree from the robust soliton distribution
+  (`c = 0.1`, `δ = 0.05`) by inverse CDF; following draws → distinct neighbor
+  indices `draw % K`, rejecting duplicates.
+- The sender cycles: ESI `0 … K−1`, then ever-increasing ESI. Never repeat an
+  ESI within a transfer.
+- Receiver: belief propagation (peeling). If it stalls with fewer than about
+  10 % of source symbols missing, fall back to Gaussian elimination over the
+  collected symbols.
+- After decoding, check the CRC-32. On mismatch, discard and keep collecting.
+- Ignore packets whose transfer id differs from the first accepted one until
+  the app resets the receiver.
+
+Limit `K` to 8192 for now.
+
+### 5.3 Progress
+
+The receiver reports `decodedSourceSymbols / K` as progress (this is what the
+canvas' progress ring shows), plus frames seen, frames accepted and frames
+rejected, for diagnostics.
+
+## 6. Image pipeline (receiver)
+
+### 6.1 Input
+
+A luminance plane: `Uint8List bytes, int width, int height, int rowStride`.
+This is the Y plane of the camera's YUV420 / NV21 / BGRA-converted image. The
+core package never sees camera APIs.
+
+### 6.2 Pre-processing
+
+- Downscale so the long side is about 640 px (box filter).
+- Adaptive threshold: mean over a window of about 1/8 of the short side,
+  computed with an integral image, with a small offset. Keep the grayscale
+  image too; sampling uses grayscale, not the binary image.
+
+### 6.3 Locating the frame
+
+1. Connected components on the binary image (both polarities).
+2. Candidate = a thin component whose bounding box is roughly square and whose
+   pixels lie mostly near the bounding box edges.
+3. For each side, collect boundary pixels and fit a line (least squares, then
+   one pass rejecting outliers). Corners near the rounded arcs are excluded
+   by dropping the 15 % of points nearest each end of a side.
+4. Intersect the four lines → four corner points of the sharp square through
+   the stroke centerline.
+5. Orientation: the corner with no stroke and a compact blob (the disc) is
+   top-left. Rotate the corner order accordingly.
+6. Tracking: when the previous frame was located, search first in its
+   neighborhood (expanded by 20 %) and fall back to the full image.
+
+### 6.4 Homography
+
+Solve the 3×3 homography from module coordinates of the four sharp corners
+`(-1.5, -1.5)`, `(N + 1.5, -1.5)`, `(N + 1.5, N + 1.5)`, `(-1.5, N + 1.5)` to
+the image corners (DLT with 4 points, normalized).
+
+### 6.5 Sampling
+
+For each profile:
+
+1. Build the homography for that profile's `N`.
+2. For every data module sample the grayscale image at its center (bilinear),
+   averaged over a few points within radius 0.2.
+3. Threshold the samples with Otsu's method over all data-module samples.
+   Polarity from the frame: bit = 1 where the sample is on the frame's side.
+4. Run §3.3. Stop at the first profile that decodes.
+
+Later improvement, only if measurements need it: refine the homography by
+maximizing sample bimodality over small corner perturbations.
+
+### 6.6 Performance target
+
+On the Dart VM, a full pipeline pass on a 640×480 luminance image SHOULD take
+under 30 ms on a recent laptop. Measure in a benchmark, not a unit test.
+
+## 7. Public API (first cut)
+
+`package:hoshizora` (pure Dart):
+
+```dart
+enum HoshizoraProfile { p10, p15, p20 }
+
+class SymbolLayout { ... }              // exists
+
+class HoshizoraEncoder {
+  HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId});
+  int get sourceSymbolCount;
+  HoshizoraSymbol symbolAt(int esi);   // deterministic for a given esi
+}
+
+class HoshizoraSymbol {
+  int get size;                        // N
+  SymbolLayout get layout;
+  bool isDark(int x, int y);           // after masking; meaningful for data modules
+}
+
+class HoshizoraReceiver {
+  HoshizoraReceiver();
+  ReceiveResult addImage(LuminanceImage image);   // locate + sample + decode + collect
+  ReceiveResult addSymbolBits(...);               // for tests that skip the image stage
+  double get progress;
+  Uint8List? get payload;                         // non-null once complete and CRC passes
+  void reset();
+}
+```
+
+`package:hoshizora_flutter`:
+
+- `HoshizoraStyle`: plate color, dot color(s), accent color, dot radius,
+  frames per second, decoration builder.
+- `HoshizoraTransmitter`: widget showing a payload as an endless animation.
+  Paints with `CustomPainter`: plate, data dots, random function-module fill,
+  frame and marker. Decoration outside the plate is a child/builder supplied
+  by the app (the canvas' particles and auroras live there).
+- `HoshizoraScanner`: widget using the `camera` package image stream; runs
+  `HoshizoraReceiver` in a long-lived isolate, drops frames while busy, reports
+  progress and completion.
+
+Names may change, but keep the split: geometry, coding and image processing in
+the pure Dart package; painting and camera in the Flutter package.
+
+## 8. Testing
+
+Every milestone lands with tests. Use fixed seeds everywhere.
+
+- Layout: done (`test/layout_test.dart`).
+- GF(256) and RS: known vectors; random messages with up to `t` errors per
+  block are corrected, `t + 1` are detected or rejected.
+- Symbol codec: encode → decode round trip for every profile with random
+  packets. Cross-check: render a debug-mode symbol (§4.5) and decode it with
+  `zxing2` as a **dev dependency only**; the bytes must match.
+- Renderer for tests: a pure Dart rasterizer that draws a symbol in the §4
+  style into a luminance buffer (anti-aliased discs and stroke are enough).
+- Synthetic images: apply a random homography (tilt up to 35°, rotation any,
+  module size 3–8 px), Gaussian blur (σ up to 1 px), gain/offset and gamma,
+  Gaussian noise, and a mild moiré pattern. Assert decode success rates per
+  condition band (e.g. ≥ 99 % for mild, ≥ 80 % for harsh) over fixed-seed
+  batches.
+- Fountain: random loss 0–60 % and random order; transfers complete; record
+  the overhead (frames needed / `K`) and assert it stays under a bound.
+- End to end: payload → encoder → rasterizer → synthetic camera → receiver →
+  same payload.
+
+## 9. Constraints
+
+- `packages/hoshizora` imports only `dart:core`, `dart:math`, `dart:typed_data`
+  and `dart:convert`. No `dart:io`, no `dart:isolate`, no Flutter: it must also
+  run on the web. Isolates belong to the Flutter package.
+- Runtime dependencies of `packages/hoshizora`: none. Test-only dependencies
+  are fine.
+- If code is ported from another project (for example parts of zxing), keep
+  its license header in the file and list it in the README. Prefer writing our
+  own.
+- Integers that must match across platforms (PRNG, CRC, hashing) are masked to
+  32 bits explicitly.
+
+## 10. Milestones
+
+1. **Symbol codec**: EC table, GF(256), RS encode/decode, placement, masking,
+   byte mode; `HoshizoraEncoder.symbolAt` and bit-level decode; zxing2
+   cross-check.
+2. **Rasterizer and locator**: test rasterizer, synthetic camera transforms,
+   frame locator, homography, sampler; image → packet round trip.
+3. **Transfer layer**: packet header, LT encoder/decoder, CRC, receiver state.
+4. **Transmitter widget** and an `example/` app that sends a pasted text or a
+   picked file.
+5. **Scanner widget** with the camera stream and an isolate; measure on real
+   iOS and Android devices; pick the default profile and frame rate.
+6. **Release prep**: API docs, pub.dev metadata, make the repository public.
+
+## 11. Open questions
+
+- Default profile and frame rate: decide from milestone 5 measurements.
+- Whether to add an optional passphrase (shown on the sender, typed on the
+  receiver) to protect against someone filming the screen. If added, it is
+  AES-GCM over the payload with a key derived from the passphrase, done in a
+  separate small API so the core stays dependency-free.
+- Color multiplexing (three symbols in RGB) as a later throughput boost.
