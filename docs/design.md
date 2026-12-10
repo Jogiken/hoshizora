@@ -235,6 +235,9 @@ the first/last pixel centres or for nonfinite coordinates.
 ### 6.2 Pre-processing
 
 - Downscale so the long side is about 640 px (box filter).
+  The area filter weights fractional source-pixel coverage, preserves aspect
+  ratio (rounding each output dimension to at least one pixel), and never
+  upscales. Clamp floating-point endpoints to the source image boundaries.
 - Adaptive threshold: mean over a window of about 1/8 of the short side,
   computed with an integral image, with a small offset. Keep the grayscale
   image too; sampling uses grayscale, not the binary image.
