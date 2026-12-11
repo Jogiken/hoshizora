@@ -121,7 +121,14 @@ class _TransmitterState extends State<HoshizoraTransmitter> {
           ? painter
           : Stack(
               fit: StackFit.expand,
-              children: [decoration(context), painter],
+              children: [
+                decoration(context),
+                FractionallySizedBox(
+                  widthFactor: .9,
+                  heightFactor: .9,
+                  child: painter,
+                ),
+              ],
             ),
     );
   }

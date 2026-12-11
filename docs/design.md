@@ -445,8 +445,9 @@ class ReceiveResult {
   Paints with `CustomPainter`: plate, data dots, random function-module fill,
   frame and marker. The first ESI is painted immediately; subsequent ESIs
   replace it at the configured rate. The clock pauses under disabled
-  `TickerMode` and cancels on disposal. The optional decoration is painted
-  behind the opaque plate. Changing the payload or profile starts a transfer.
+  `TickerMode` and cancels on disposal. When decoration is supplied, the
+  opaque plate is inset to 90% of the square so the decoration is visible
+  only around it. Changing the payload or profile starts a transfer.
 - `HoshizoraScanner`: widget using the `camera` package image stream; runs
   `HoshizoraReceiver` in a long-lived isolate, drops frames while busy, reports
   progress and completion.

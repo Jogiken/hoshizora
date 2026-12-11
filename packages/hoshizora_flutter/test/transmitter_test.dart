@@ -36,6 +36,26 @@ int esi(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('supplied decoration has visible space outside the plate', (
+    tester,
+  ) async {
+    const decorationKey = ValueKey('outer-decoration');
+    final style = HoshizoraStyle(
+      decorationBuilder: (_) =>
+          const ColoredBox(key: decorationKey, color: Color(0xff102030)),
+    );
+    await tester.pumpWidget(app(Uint8List.fromList([3]), style: style));
+    final decoration = tester.getRect(find.byKey(decorationKey));
+    final painter = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is FramePainter,
+    );
+    final plate = tester.getRect(painter);
+    await tester.pumpWidget(const SizedBox());
+    expect(plate.center, decoration.center);
+    expect(plate.width, lessThan(decoration.width));
+    expect(plate.height, lessThan(decoration.height));
+  });
+
   testWidgets('starts immediately and switches an entire symbol at 8 fps', (
     tester,
   ) async {
