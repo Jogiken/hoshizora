@@ -167,6 +167,33 @@ the bit matrix directly; no rasterizer or image pipeline is required yet.
 - Animation of decoration outside the plate is free and independent of the
   frame clock.
 
+### 4.7 Experimental circular frame
+
+The receiver can opt in to symbols rendered on a disc. The symbol encoding
+in §3 is shared. The drawing and the scanner use the following geometry in
+units of the plate radius, with the origin at the centre and positive y
+pointing down.
+
+- The plate has radius 1. The accent ring has radius 0.94 and stroke width
+  0.012. The logical top-left marker is a filled dot of radius 0.042 centred
+  on the ring at angle −135°. The other three reference positions are
+  thickened sections of the same ring, 90° apart, with a stroke width of
+  0.035 and a half-sweep angle of 0.028 radians.
+- Normalise a logical module position into the square [-1, 1]². Map each
+  concentric square to a circle whose radius is the square's half-width
+  times 0.80. The position along one full side of a square covers one
+  quarter-turn, starting with angle zero at the midpoint of the right side
+  and increasing clockwise. See [Shirley and Chiu's concentric mapping](
+  https://doi.org/10.1080/10867651.1997.10487479). A filled dot has radius
+  1.60 times the style's dot radius divided by N.
+- The optional detector erodes each candidate ring to isolate its four
+  thicker sections, checks the projected stroke around the circumference and
+  orders the sections clockwise starting with the largest after rectification.
+  The homography uses the reference centres. The sampler
+  projects the circular module coordinates through that homography, then
+  uses the same intensity thresholding and symbol decoder as §6.5.
+- Debug symbol still uses the standard square matrix in §4.5.
+
 ## 5. Transfer layer
 
 ### 5.1 Packet format

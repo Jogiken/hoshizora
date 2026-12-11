@@ -1,6 +1,7 @@
 /// Animated 2D symbol transfers without finder patterns.
 library;
 
+export 'src/circular_frame.dart';
 export 'src/layout.dart';
 export 'src/profile.dart';
 export 'src/symbol.dart';

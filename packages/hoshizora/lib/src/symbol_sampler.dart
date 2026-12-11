@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:math';
 
+import 'circular_frame.dart';
 import 'frame.dart';
 import 'homography.dart';
 import 'layout.dart';
@@ -16,15 +17,26 @@ Uint8List? sampleFrame(
   final n = profile.size;
   Homography map;
   try {
-    map = Homography.fromPoints([
-      const Point(-1.5, -1.5),
-      Point(n + 1.5, -1.5),
-      Point(n + 1.5, n + 1.5),
-      Point(-1.5, n + 1.5),
-    ], frame.corners);
+    map = Homography.fromPoints(
+      frame.isCircular
+          ? CircularFrameGeometry.markers
+          : [
+              const Point(-1.5, -1.5),
+              Point(n + 1.5, -1.5),
+              Point(n + 1.5, n + 1.5),
+              Point(-1.5, n + 1.5),
+            ],
+      frame.corners,
+    );
   } on ArgumentError {
     return null;
   }
+  final project = frame.isCircular
+      ? (double x, double y) {
+          final centre = CircularFrameGeometry.modulePoint(x, y, n);
+          return map.project(centre.x, centre.y);
+        }
+      : map.project;
   final layout = SymbolLayout(profile.version);
   final values = Float64List(n * n);
   final histogram = List<int>.filled(256, 0);
@@ -40,7 +52,7 @@ Uint8List? sampleFrame(
         (0.0, -.16),
         (0.0, .16),
       ]) {
-        final p = map.project(x + .5 + dx, y + .5 + dy);
+        final p = project(x + .5 + dx, y + .5 + dy);
         if (p == null) return null;
         final value = image.sample(p.x, p.y);
         if (value == null) return null;

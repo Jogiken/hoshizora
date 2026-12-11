@@ -44,9 +44,12 @@ class ReceiveResult {
 /// Reconstructs one transfer from images or already sampled symbols.
 class HoshizoraReceiver {
   /// Creates an empty receiver.
-  HoshizoraReceiver();
+  HoshizoraReceiver({bool allowCircularFrames = false})
+    : _imageDecoder = HoshizoraImageDecoder(
+        allowCircularFrames: allowCircularFrames,
+      );
 
-  final _imageDecoder = HoshizoraImageDecoder();
+  final HoshizoraImageDecoder _imageDecoder;
   _Transfer? _transfer;
   Uint8List? _payload;
   int _framesAccepted = 0, _framesRejected = 0;

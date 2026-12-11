@@ -50,7 +50,10 @@ class ImageDecodeResult {
 /// search falls back to the full image. No transfer state is accumulated.
 class HoshizoraImageDecoder {
   /// Creates a decoder with no tracked frame.
-  HoshizoraImageDecoder();
+  HoshizoraImageDecoder({this.allowCircularFrames = false});
+
+  /// Whether to detect experimental circular frames as well as squares.
+  final bool allowCircularFrames;
   LocatedFrame? _previous;
   int _width = 0, _height = 0;
 
@@ -70,11 +73,12 @@ class HoshizoraImageDecoder {
           right = points.map((p) => p.x).reduce(max);
       final top = points.map((p) => p.y).reduce(min),
           bottom = points.map((p) => p.y).reduce(max);
+      final margin = _previous!.isCircular ? .6 : .2;
       regions.add([
-        (left - (right - left) * .2).floor(),
-        (top - (bottom - top) * .2).floor(),
-        (right + (right - left) * .2).ceil(),
-        (bottom + (bottom - top) * .2).ceil(),
+        (left - (right - left) * margin).floor(),
+        (top - (bottom - top) * margin).floor(),
+        (right + (right - left) * margin).ceil(),
+        (bottom + (bottom - top) * margin).ceil(),
       ]);
     }
     regions.add(null);
@@ -86,6 +90,7 @@ class HoshizoraImageDecoder {
         image.width,
         image.height,
         region: region,
+        allowCircularFrames: allowCircularFrames,
       );
       sawFrame |= frames.isNotEmpty;
       for (final frame in frames) {
@@ -100,13 +105,17 @@ class HoshizoraImageDecoder {
           return ImageDecodeResult._success(
             result.packet,
             profile,
-            LocatedFrame([
-              for (final p in frame.corners)
-                Point(
-                  p.x * input.width / image.width,
-                  p.y * input.height / image.height,
-                ),
-            ], isBright: frame.isBright),
+            LocatedFrame(
+              [
+                for (final p in frame.corners)
+                  Point(
+                    p.x * input.width / image.width,
+                    p.y * input.height / image.height,
+                  ),
+              ],
+              isBright: frame.isBright,
+              isCircular: frame.isCircular,
+            ),
           );
         }
       }

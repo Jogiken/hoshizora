@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'circular_locator.dart';
 import 'components.dart';
 import 'frame.dart';
 import 'frame_geometry.dart';
@@ -15,6 +16,7 @@ List<LocatedFrame> locateFrames(
   int width,
   int height, {
   List<int>? region,
+  bool allowCircularFrames = false,
 }) {
   final found = <(double, LocatedFrame)>[];
   for (final polarity in [true, false]) {
@@ -31,6 +33,18 @@ List<LocatedFrame> locateFrames(
           component.pixels.length > component.width * component.height * .18) {
         continue;
       }
+      final mask = polarity ? bright : dark;
+      if (allowCircularFrames) {
+        final circle = locateCircularFrame(
+          component,
+          width,
+          height,
+          isBright: polarity,
+        );
+        if (circle != null) {
+          found.add((1, circle));
+        }
+      }
       final corners = fitFrameCorners([
         for (final p in component.pixels)
           Point(p % width + .5, p ~/ width + .5),
@@ -43,7 +57,6 @@ List<LocatedFrame> locateFrames(
       }
       area /= 2;
       if (area <= 0) continue;
-      final mask = polarity ? bright : dark;
       for (var i = 0; i < 4; i++) {
         final corner = corners[i],
             next = corners[(i + 1) % 4],
