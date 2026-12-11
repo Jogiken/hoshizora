@@ -209,7 +209,7 @@ with length and CRC both zero.
   spike or `R ln(R/δ)/K` at the spike. Evaluate only degrees 1…K.
 - The sender cycles: ESI `0 … K−1`, then ever-increasing ESI. Never repeat an
   ESI within a transfer.
-- Receiver: belief propagation (peeling). If it stalls with fewer than about
+- Receiver: belief propagation (peeling). If it stalls with strictly fewer than
   10 % of source symbols missing, fall back to Gaussian elimination over the
   collected symbols.
 - After decoding, check the CRC-32. On mismatch, discard and keep collecting.
