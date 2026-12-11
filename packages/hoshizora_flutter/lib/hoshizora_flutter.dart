@@ -4,3 +4,4 @@ library;
 export 'package:hoshizora/hoshizora.dart';
 export 'src/style.dart';
 export 'src/transmitter.dart';
+export 'src/scanner.dart' show HoshizoraScanner;

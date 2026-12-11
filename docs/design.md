@@ -453,9 +453,12 @@ class ReceiveResult {
   `TickerMode` and cancels on disposal. When decoration is supplied, the
   opaque plate is inset to 90% of the square so the decoration is visible
   only around it. Changing the payload or profile starts a transfer.
-- `HoshizoraScanner`: widget using the `camera` package image stream; runs
-  `HoshizoraReceiver` in a long-lived isolate, drops frames while busy, reports
-  progress and completion.
+- `HoshizoraScanner`: Android/iOS widget using the `camera` image stream.
+  It uses the rear camera when available, keeps one receiver in a long-lived
+  isolate, and drops new frames while a frame is in flight. The camera closes
+  outside the foreground, while the transfer remains active. Callbacks report
+  progress, completion with CRC-verified bytes, and camera or processing errors.
+  Create a new widget state to scan another transfer.
 
 Names may change, but keep the split: geometry, coding and image processing in
 the pure Dart package; painting and camera in the Flutter package.
