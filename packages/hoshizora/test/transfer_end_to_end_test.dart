@@ -59,6 +59,38 @@ void main() {
     });
   }
 
+  test('a receiver joining after all systematic frames can finish', () {
+    const profile = HoshizoraProfile.p10;
+    const k = 64;
+    final input = Uint8List.fromList(
+      List.generate(
+        k * transferSymbolSize(profile) - 1,
+        (i) => (37 * i + 11) & 255,
+      ),
+    );
+    final sender = HoshizoraEncoder(
+      input,
+      profile: profile,
+      transferId: 0x89abcdef,
+    );
+    expect(sender.sourceSymbolCount, k);
+    for (final firstEsi in [k, 0x80000000, 0xfffffd00]) {
+      final receiver = HoshizoraReceiver();
+      for (var esi = firstEsi; esi < firstEsi + 2 * k; esi++) {
+        final symbol = sender.symbolAt(esi);
+        final result = receiver.addSymbolBits(symbol.bits, profile: profile);
+        if (result.status == ReceiveStatus.complete) break;
+        expect(result.status, ReceiveStatus.accepted);
+      }
+      expect(
+        receiver.payload,
+        input,
+        reason: 'First ESI: ${firstEsi.toRadixString(16)}',
+      );
+      expect(receiver.framesRejected, 0);
+    }
+  });
+
   test('camera images carry the whole payload on all three profiles', () {
     final receiver = HoshizoraReceiver();
     for (final profile in HoshizoraProfile.values) {
