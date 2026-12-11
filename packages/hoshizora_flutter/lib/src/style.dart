@@ -65,7 +65,7 @@ class HoshizoraStyle {
   /// Whole frames per second, between 4 and 15 inclusive.
   final int framesPerSecond;
 
-  /// Optional decoration shown behind the opaque plate.
+  /// Optional decoration visible around the inset, opaque plate.
   final WidgetBuilder? decorationBuilder;
 
   /// Draws conventional black and white symbol modules for debugging.
