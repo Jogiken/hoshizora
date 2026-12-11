@@ -243,6 +243,10 @@ keeps the buffer unchanged while sampling. Pixel centres are `(x + 0.5,
 y + 0.5)`; `sample(x, y)` uses bilinear interpolation and returns null outside
 the first/last pixel centres or for nonfinite coordinates.
 
+The Flutter camera adapter uses the first Y plane of YUV420 or NV21 and
+honours its row and pixel strides. BGRA8888 is converted to luma using rounded
+BT.709 weights. Conversion ignores padding and rejects truncated planes.
+
 ### 6.2 Pre-processing
 
 - Downscale so the long side is about 640 px (box filter).
