@@ -526,8 +526,9 @@ ground-truth corners from the fixture.
 2. **Rasterizer and locator**: test rasterizer, synthetic camera transforms,
    frame locator, homography, sampler; image → packet round trip.
 3. **Transfer layer**: packet header, LT encoder/decoder, CRC, receiver state.
-4. **Transmitter widget** and an `example/` app that sends a pasted text or a
-   picked file.
+4. **Transmitter widget** and an `example/` web app that sends pasted text
+   as UTF-8 or the raw bytes of a picked file. The demo displays the filename
+   locally and sends no filename metadata.
 5. **Scanner widget** with the camera stream and an isolate; measure on real
    iOS and Android devices; pick the default profile and frame rate.
 6. **Release prep**: API docs, pub.dev metadata, make the repository public.
