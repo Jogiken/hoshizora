@@ -51,6 +51,25 @@ void main() {
     expect(receiver.payload, isEmpty);
   });
 
+  test('a changed length alone does not match the active transfer', () {
+    final size = transferSymbolSize(HoshizoraProfile.p15);
+    final payload = Uint8List(size + 1)..[size] = 0xf0;
+    final sender = HoshizoraEncoder(payload, transferId: 32);
+    final receiver = HoshizoraReceiver();
+    final first = sender.symbolAt(0);
+    expect(addFrame(receiver, first), ReceiveStatus.accepted);
+
+    final wrong = Uint8List.fromList(decodeSymbolBits(first.bits).packet!);
+    ByteData.sublistView(wrong).setUint32(8, payload.length + 1);
+    expect(
+      addFrame(receiver, encodePacket(wrong)),
+      ReceiveStatus.foreignTransfer,
+    );
+    expect(receiver.progress, .5);
+    expect(addFrame(receiver, sender.symbolAt(1)), ReceiveStatus.complete);
+    expect(receiver.payload, payload);
+  });
+
   test(
     'CRC mismatch discards symbols but retains the active transfer identity',
     () {
