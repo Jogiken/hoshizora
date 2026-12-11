@@ -2,3 +2,4 @@
 library;
 
 export 'package:hoshizora/hoshizora.dart';
+export 'src/style.dart';

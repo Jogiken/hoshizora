@@ -33,3 +33,7 @@ jobs:
       - name: Test hoshizora
         working-directory: packages/hoshizora
         run: dart test
+
+      - name: Test hoshizora_flutter
+        working-directory: packages/hoshizora_flutter
+        run: flutter test

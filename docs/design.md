@@ -435,8 +435,11 @@ class ReceiveResult {
 
 `package:hoshizora_flutter`:
 
-- `HoshizoraStyle`: plate color, dot color(s), accent color, dot radius,
-  frames per second, decoration builder.
+- `HoshizoraStyle`: opaque plate, dot and accent colors, dot radius in
+  modules, frames per second, decoration builder, and a debug symbol option.
+  The constructor requires common polarity and asserts the 40 L*
+  recommendation in debug builds. `minimumContrastLStar` reports the
+  smaller of the plate-to-dot and plate-to-accent L* distances.
 - `HoshizoraTransmitter`: widget showing a payload as an endless animation.
   Paints with `CustomPainter`: plate, data dots, random function-module fill,
   frame and marker. Decoration outside the plate is a child/builder supplied
