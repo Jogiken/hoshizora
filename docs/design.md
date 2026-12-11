@@ -201,6 +201,12 @@ with length and CRC both zero.
   masked to 32 bits. First draw → degree from the robust soliton distribution
   (`c = 0.1`, `δ = 0.05`) by inverse CDF; following draws → distinct neighbor
   indices `draw % K`, rejecting duplicates.
+  For [Luby's robust soliton distribution](https://pages.cs.wisc.edu/~suman/courses/740/papers/luby02lt.pdf)
+  use `R = c ln(K/δ) sqrt(K)` and spike degree `floor(K/R)`. Sum weights in
+  ascending degree order starting at 1; the degree is the first cumulative
+  weight strictly above `draw / 2^32 × totalWeight`. The ideal weight is
+  `1/K` at degree 1 and `1/(d(d−1))` above it. Add `R/(K d)` below the
+  spike or `R ln(R/δ)/K` at the spike. Evaluate only degrees 1…K.
 - The sender cycles: ESI `0 … K−1`, then ever-increasing ESI. Never repeat an
   ESI within a transfer.
 - Receiver: belief propagation (peeling). If it stalls with fewer than about
