@@ -48,6 +48,7 @@ class _SendPageState extends State<_SendPage> {
   String? _error;
   int _generation = 0;
   int _framesPerSecond = 8;
+  bool _circularPlate = false;
   bool _selecting = false;
 
   void _sendText() {
@@ -112,6 +113,9 @@ class _SendPageState extends State<_SendPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final transmission = _transmission;
+    final style = HoshizoraStyle(framesPerSecond: _framesPerSecond);
+    // A square with this width fits wholly inside the circular backing.
+    final plateScale = _circularPlate ? .70 : 1.0;
     final canScan =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
@@ -196,6 +200,23 @@ class _SendPageState extends State<_SendPage> {
                       ),
                     ],
                   ),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      const Text('プレート'),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('四角')),
+                          ButtonSegment(value: true, label: Text('円形')),
+                        ],
+                        selected: {_circularPlate},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (selected) =>
+                            setState(() => _circularPlate = selected.single),
+                      ),
+                    ],
+                  ),
                   if (_error case final error?) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -209,10 +230,28 @@ class _SendPageState extends State<_SendPage> {
                       '${transmission.label} · ${transmission.bytes.length} バイト',
                     ),
                     const SizedBox(height: 8),
-                    HoshizoraTransmitter(
-                      key: ValueKey(_generation),
-                      payload: transmission.bytes,
-                      style: HoshizoraStyle(framesPerSecond: _framesPerSecond),
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: DecoratedBox(
+                        decoration: _circularPlate
+                            ? BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: style.plateColor,
+                                border: Border.all(
+                                  color: const Color(0xff39383e),
+                                ),
+                              )
+                            : const BoxDecoration(),
+                        child: FractionallySizedBox(
+                          widthFactor: plateScale,
+                          heightFactor: plateScale,
+                          child: HoshizoraTransmitter(
+                            key: ValueKey(_generation),
+                            payload: transmission.bytes,
+                            style: style,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ],
