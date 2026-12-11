@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
+
+import 'receive_page.dart';
 
 void main() => runApp(const HoshizoraDemo());
 
@@ -107,7 +110,24 @@ class _SendPageState extends State<_SendPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final transmission = _transmission;
+    final canScan =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     return Scaffold(
+      appBar: canScan
+          ? AppBar(
+              actions: [
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const ReceivePage()),
+                  ),
+                  icon: const Icon(Icons.photo_camera),
+                  label: const Text('読み取る'),
+                ),
+              ],
+            )
+          : null,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),

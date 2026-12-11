@@ -23,3 +23,8 @@ requires Android API 24 or later, or iOS 13 or later.
 Connect a device, then run `fvm flutter run -d <device-id>` from this
 directory. For an iOS device, select your own development team in Xcode
 before installing the app.
+
+On the receiving device, open **読み取る** and point the camera at the
+animated frame on a second screen. The demo displays the received byte count
+and shows text when the payload is valid UTF-8. The library's completion
+callback provides the original bytes for binary applications.
