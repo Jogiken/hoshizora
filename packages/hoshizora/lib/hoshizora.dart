@@ -9,3 +9,4 @@ export 'src/homography.dart';
 export 'src/frame.dart';
 export 'src/image_decoder.dart';
 export 'src/transfer_encoder.dart';
+export 'src/transfer_receiver.dart';

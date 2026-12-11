@@ -1,0 +1,105 @@
+import 'dart:typed_data';
+
+import 'package:hoshizora/hoshizora.dart';
+import 'package:hoshizora/src/transfer_packet.dart';
+import 'package:test/test.dart';
+
+ReceiveStatus addFrame(HoshizoraReceiver receiver, HoshizoraSymbol symbol) =>
+    receiver.addSymbolBits(symbol.bits, profile: symbol.profile).status;
+
+void main() {
+  test('out-of-order systematic frames restore unpadded bytes', () {
+    for (final profile in HoshizoraProfile.values) {
+      final input = Uint8List.fromList(
+        List.generate(2 * transferSymbolSize(profile) + 1, (i) => i & 255),
+      );
+      final encoder = HoshizoraEncoder(input, profile: profile, transferId: 7);
+      final receiver = HoshizoraReceiver();
+      expect(addFrame(receiver, encoder.symbolAt(2)), ReceiveStatus.accepted);
+      expect(receiver.progress, 1 / 3);
+      expect(receiver.payload, isNull);
+      expect(addFrame(receiver, encoder.symbolAt(0)), ReceiveStatus.accepted);
+      expect(addFrame(receiver, encoder.symbolAt(1)), ReceiveStatus.complete);
+      expect(receiver.payload, input);
+      expect(receiver.progress, 1);
+      expect(() => receiver.payload![0] = 255, throwsUnsupportedError);
+      expect(receiver.framesAccepted, 3);
+    }
+  });
+
+  test('invalid inputs and inputs after completion count as rejected', () {
+    final receiver = HoshizoraReceiver();
+    final first = HoshizoraEncoder(Uint8List.fromList([42]), transferId: 20);
+    final other = HoshizoraEncoder(Uint8List(0), transferId: 21);
+    expect(
+      addFrame(receiver, encodePacket(Uint8List(1))),
+      ReceiveStatus.invalidFrame,
+    );
+    expect(addFrame(receiver, first.symbolAt(0)), ReceiveStatus.complete);
+    expect(
+      addFrame(receiver, first.symbolAt(0)),
+      ReceiveStatus.alreadyComplete,
+    );
+    expect(receiver.framesSeen, 3);
+    expect(receiver.framesAccepted, 1);
+    expect(receiver.framesRejected, 2);
+    receiver.reset();
+    expect(receiver.framesSeen, 0);
+    expect(receiver.progress, 0);
+    expect(receiver.payload, isNull);
+    expect(addFrame(receiver, other.symbolAt(0)), ReceiveStatus.complete);
+    expect(receiver.payload, isEmpty);
+  });
+
+  test(
+    'CRC mismatch discards symbols but retains the active transfer identity',
+    () {
+      final t = transferSymbolSize(HoshizoraProfile.p15);
+      final original = Uint8List(t + 1)..[t] = 9;
+      final encoder = HoshizoraEncoder(original, transferId: 8);
+      final wrongIdentity = HoshizoraEncoder(original, transferId: 9);
+      final wrongProfile = HoshizoraEncoder(
+        original,
+        transferId: 8,
+        profile: HoshizoraProfile.p10,
+      );
+      final wrongCrc = HoshizoraEncoder(Uint8List(t + 1), transferId: 8);
+      final receiver = HoshizoraReceiver();
+      final first = encoder.symbolAt(0);
+      final broken = Uint8List.fromList(decodeSymbolBits(first.bits).packet!)
+        ..[transferHeaderSize] = 1;
+
+      final corrupt = encodePacket(broken);
+      expect(addFrame(receiver, corrupt), ReceiveStatus.accepted);
+      expect(addFrame(receiver, corrupt), ReceiveStatus.duplicate);
+      expect(
+        addFrame(receiver, wrongIdentity.symbolAt(0)),
+        ReceiveStatus.foreignTransfer,
+      );
+      expect(
+        addFrame(receiver, wrongProfile.symbolAt(0)),
+        ReceiveStatus.foreignTransfer,
+      );
+      expect(
+        addFrame(receiver, wrongCrc.symbolAt(0)),
+        ReceiveStatus.foreignTransfer,
+      );
+      expect(
+        addFrame(receiver, encoder.symbolAt(1)),
+        ReceiveStatus.integrityFailure,
+      );
+      expect(receiver.payload, isNull);
+      expect(receiver.progress, 0);
+      expect(
+        addFrame(receiver, wrongIdentity.symbolAt(0)),
+        ReceiveStatus.foreignTransfer,
+      );
+      expect(addFrame(receiver, first), ReceiveStatus.accepted);
+      expect(addFrame(receiver, encoder.symbolAt(1)), ReceiveStatus.complete);
+      expect(receiver.payload, original);
+      expect(receiver.framesAccepted, 3);
+      expect(receiver.framesRejected, 6);
+      expect(receiver.framesSeen, 9);
+    },
+  );
+}
