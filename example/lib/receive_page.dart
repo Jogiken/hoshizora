@@ -25,7 +25,11 @@ class ReceivePage extends StatefulWidget {
 Widget _nativeScanner(
   ValueChanged<Uint8List> onComplete,
   ValueChanged<Object> onError,
-) => HoshizoraScanner(onComplete: onComplete, onError: onError);
+) => HoshizoraScanner(
+  onComplete: onComplete,
+  onError: onError,
+  allowCircularFrames: true,
+);
 
 class _ReceivePageState extends State<ReceivePage> {
   Uint8List? _received;

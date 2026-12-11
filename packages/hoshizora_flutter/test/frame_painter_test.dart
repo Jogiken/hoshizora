@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -9,13 +10,54 @@ Future<ByteData> paint(
   FramePainter painter,
   int side, {
   int horizontalMargin = 0,
+  int verticalMargin = 0,
+  bool angled = false,
+  bool extraBlob = false,
 }) async {
   final recorder = PictureRecorder();
   final canvas = Canvas(recorder);
   final width = side + 2 * horizontalMargin;
+  final height = side + 2 * verticalMargin;
+  if (angled) {
+    canvas.drawColor(painter.style.plateColor, BlendMode.src);
+    canvas.translate(width / 2, height / 2);
+    canvas.rotate(.43);
+    canvas.transform(
+      Float64List.fromList([
+        .87,
+        0,
+        0,
+        .00038,
+        0,
+        1,
+        0,
+        -.00023,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+      ]),
+    );
+    canvas.translate(-width / 2, -height / 2);
+  }
+  canvas.translate(0, verticalMargin.toDouble());
   painter.paint(canvas, Size(width.toDouble(), side.toDouble()));
+  if (extraBlob) {
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(width * .31, side * .14),
+        width: side * .05,
+        height: side * .024,
+      ),
+      Paint()..color = painter.style.accentColor,
+    );
+  }
   final picture = recorder.endRecording();
-  final image = await picture.toImage(width, side);
+  final image = await picture.toImage(width, height);
   try {
     return (await image.toByteData())!;
   } finally {
@@ -26,6 +68,17 @@ Future<ByteData> paint(
 
 int pixel(ByteData bytes, int width, int x, int y) =>
     bytes.getUint32((y * width + x) * 4);
+
+LuminanceImage grayscale(ByteData data, int width, int height) {
+  final bytes = Uint8List(width * height);
+  for (var i = 0; i < bytes.length; i++) {
+    final r = data.getUint8(i * 4);
+    final g = data.getUint8(i * 4 + 1);
+    final b = data.getUint8(i * 4 + 2);
+    bytes[i] = (54 * r + 183 * g + 19 * b) >>> 8;
+  }
+  return LuminanceImage(bytes: bytes, width: width, height: height);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -70,18 +123,102 @@ void main() {
       ),
     ]) {
       final data = await paint(FramePainter(symbol, style, 3), side);
-      final image = Uint8List(side * side);
-      for (var i = 0; i < image.length; i++) {
-        final r = data.getUint8(i * 4);
-        final g = data.getUint8(i * 4 + 1);
-        final b = data.getUint8(i * 4 + 2);
-        image[i] = (54 * r + 183 * g + 19 * b) >>> 8;
-      }
       final result = HoshizoraImageDecoder().decode(
-        LuminanceImage(bytes: image, width: side, height: side),
+        grayscale(data, side, side),
       );
       expect(result.packet, packet, reason: '${result.failure}');
     }
+  });
+
+  test('decodes circular frames under tilt in either polarity', () async {
+    const side = 460, margin = 55, extent = side + 2 * margin;
+    final decoder = HoshizoraImageDecoder(allowCircularFrames: true);
+    for (final profile in HoshizoraProfile.values) {
+      final symbol = encodePacket(packet, profile: profile);
+      for (final style in [
+        HoshizoraStyle(circularFrame: true),
+        HoshizoraStyle(
+          circularFrame: true,
+          plateColor: const Color(0xffffffff),
+          dotColor: const Color(0xff000000),
+          accentColor: const Color(0xff002050),
+        ),
+      ]) {
+        final pixels = await paint(
+          FramePainter(symbol, style, 3),
+          side,
+          horizontalMargin: margin,
+          verticalMargin: margin,
+          angled: true,
+        );
+        final result = decoder.decode(grayscale(pixels, extent, extent));
+        expect(
+          result.packet,
+          packet,
+          reason: '${profile.name}: ${result.failure}',
+        );
+        expect(result.profile, profile);
+        expect(result.frame!.isCircular, isTrue);
+      }
+    }
+  });
+
+  test('one orientation dot overlaps the circular stroke', () async {
+    const side = 600;
+    final bytes = await paint(
+      FramePainter(symbol, HoshizoraStyle(circularFrame: true), 0),
+      side,
+    );
+
+    int at(double radius, double angle) => pixel(
+      bytes,
+      side,
+      (side / 2 * (1 + radius * math.cos(angle))).floor(),
+      (side / 2 * (1 + radius * math.sin(angle))).floor(),
+    );
+
+    expect(at(.975, -3 * math.pi / 4), 0xffd400ff);
+    for (final angle in [-math.pi / 4, math.pi / 4, 3 * math.pi / 4]) {
+      expect(at(.88, angle), 0x121317ff);
+    }
+  });
+
+  test('a larger blob near the data does not replace a ring marker', () async {
+    const side = 460;
+    final symbol = encodePacket(packet, profile: HoshizoraProfile.p15);
+    final data = await paint(
+      FramePainter(symbol, HoshizoraStyle(circularFrame: true), 3),
+      side,
+      extraBlob: true,
+    );
+    final result = HoshizoraImageDecoder(
+      allowCircularFrames: true,
+    ).decode(grayscale(data, side, side));
+    expect(result.packet, packet, reason: '${result.failure}');
+    expect(result.frame!.isCircular, isTrue);
+  });
+
+  test('receives a transfer that switches between circle and square', () async {
+    final payload = Uint8List.fromList(List.generate(5913, (i) => i & 255));
+    final encoder = HoshizoraEncoder(payload, transferId: 42);
+    final receiver = HoshizoraReceiver(allowCircularFrames: true);
+    final circle = HoshizoraStyle(circularFrame: true);
+    final square = HoshizoraStyle();
+    const side = 460;
+    for (var esi = 0; esi < encoder.sourceSymbolCount; esi++) {
+      final style = esi.isEven ? circle : square;
+      final data = await paint(
+        FramePainter(encoder.symbolAt(esi), style, esi),
+        side,
+      );
+      final result = receiver.addImage(grayscale(data, side, side));
+      expect(
+        result.status,
+        isIn([ReceiveStatus.accepted, ReceiveStatus.complete]),
+        reason: 'ESI $esi',
+      );
+    }
+    expect(receiver.payload, payload);
   });
 
   test(

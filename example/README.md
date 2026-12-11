@@ -21,8 +21,9 @@ To time each run from the start, select the rate and press **テキストを送�
 again before starting a new scan.
 
 Use **プレート** to switch between **四角** and **円形** with the same
-payload and frame rate. The circular backing fits the existing square
-detection frame inside it, so the code is smaller at the same outer width.
+payload and frame rate. The experimental circular format places the dots in
+a disc and uses a circular detection ring. Update the demo on the receiving
+device to scan it.
 
 ## Android and iOS
 

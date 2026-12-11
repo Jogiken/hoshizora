@@ -15,6 +15,7 @@ class HoshizoraScanner extends StatelessWidget {
     required this.onComplete,
     this.onProgress,
     this.onError,
+    this.allowCircularFrames = false,
   });
 
   /// Receives the original bytes after the entire transfer passes CRC.
@@ -26,6 +27,9 @@ class HoshizoraScanner extends StatelessWidget {
   /// Receives a camera or processing failure.
   final ValueChanged<Object>? onError;
 
+  /// Enables detection of experimental circular frames on the worker.
+  final bool allowCircularFrames;
+
   @override
   Widget build(BuildContext context) {
     if (!nativeScannerSupported) {
@@ -35,7 +39,8 @@ class HoshizoraScanner extends StatelessWidget {
     }
     return ScannerView(
       createSource: createDeviceScanSource,
-      createProcessor: ScanWorker.start,
+      createProcessor: () =>
+          ScanWorker.start(allowCircularFrames: allowCircularFrames),
       onComplete: onComplete,
       onProgress: onProgress,
       onError: onError,

@@ -18,6 +18,7 @@ class HoshizoraStyle {
     this.framesPerSecond = 8,
     this.decorationBuilder,
     this.debugSymbol = false,
+    this.circularFrame = false,
   }) {
     if (!dotRadius.isFinite || dotRadius < .25 || dotRadius > .5) {
       throw ArgumentError.value(dotRadius, 'dotRadius', 'Expected 0.25…0.5');
@@ -70,6 +71,9 @@ class HoshizoraStyle {
 
   /// Draws conventional black and white symbol modules for debugging.
   final bool debugSymbol;
+
+  /// Draws the experimental circular frame and remaps dots onto a disc.
+  final bool circularFrame;
 
   late final double _minimumContrastLStar;
 

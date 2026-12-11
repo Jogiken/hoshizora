@@ -113,9 +113,10 @@ class _SendPageState extends State<_SendPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final transmission = _transmission;
-    final style = HoshizoraStyle(framesPerSecond: _framesPerSecond);
-    // A square with this width fits wholly inside the circular backing.
-    final plateScale = _circularPlate ? .70 : 1.0;
+    final style = HoshizoraStyle(
+      framesPerSecond: _framesPerSecond,
+      circularFrame: _circularPlate,
+    );
     final canScan =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
@@ -230,28 +231,10 @@ class _SendPageState extends State<_SendPage> {
                       '${transmission.label} · ${transmission.bytes.length} バイト',
                     ),
                     const SizedBox(height: 8),
-                    AspectRatio(
-                      aspectRatio: 1,
-                      child: DecoratedBox(
-                        decoration: _circularPlate
-                            ? BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: style.plateColor,
-                                border: Border.all(
-                                  color: const Color(0xff39383e),
-                                ),
-                              )
-                            : const BoxDecoration(),
-                        child: FractionallySizedBox(
-                          widthFactor: plateScale,
-                          heightFactor: plateScale,
-                          child: HoshizoraTransmitter(
-                            key: ValueKey(_generation),
-                            payload: transmission.bytes,
-                            style: style,
-                          ),
-                        ),
-                      ),
+                    HoshizoraTransmitter(
+                      key: ValueKey(_generation),
+                      payload: transmission.bytes,
+                      style: style,
                     ),
                   ],
                 ],

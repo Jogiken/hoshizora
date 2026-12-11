@@ -56,14 +56,14 @@ class ScanWorker implements ScanProcessor {
   bool _closed = false;
 
   /// Starts one long-lived worker, with its own transfer receiver.
-  static Future<ScanWorker> start() async {
+  static Future<ScanWorker> start({bool allowCircularFrames = false}) async {
     final worker = ScanWorker._();
     final address = worker._events.sendPort;
     try {
       await Future.wait<void>([
         Isolate.spawn(
           _scanFrames,
-          address,
+          (address, allowCircularFrames),
           onError: address,
           onExit: address,
         ).then((isolate) {
@@ -161,9 +161,10 @@ typedef _ScanReply = ({
   TransferableTypedData? payload,
 });
 
-void _scanFrames(SendPort updates) {
+void _scanFrames((SendPort, bool) config) {
+  final (updates, allowCircularFrames) = config;
   final frames = ReceivePort();
-  final receiver = HoshizoraReceiver();
+  final receiver = HoshizoraReceiver(allowCircularFrames: allowCircularFrames);
   updates.send(frames.sendPort);
   frames.listen((message) {
     final request = message as _ScanRequest;

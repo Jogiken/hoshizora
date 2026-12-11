@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,34 +78,26 @@ void main() {
     final transmitter = find.byType(HoshizoraTransmitter);
     final state = tester.state(transmitter);
     final squareSize = tester.getSize(transmitter);
-    final circle = find.ancestor(
-      of: transmitter,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-      ),
+    expect(
+      tester.widget<HoshizoraTransmitter>(transmitter).style!.circularFrame,
+      isFalse,
     );
-    expect(circle, findsNothing);
 
     await tester.tap(find.text('円形'));
     await tester.pump();
-    expect(circle, findsOneWidget);
-    final circleSize = tester.getSize(circle);
-    expect(circleSize, squareSize);
-    expect(
-      tester.getSize(transmitter).width * math.sqrt2,
-      lessThanOrEqualTo(circleSize.width),
-    );
     final sending = tester.widget<HoshizoraTransmitter>(transmitter);
+    expect(sending.style!.circularFrame, isTrue);
+    expect(tester.getSize(transmitter), squareSize);
     expect(sending.payload, utf8.encode(longSampleText));
     expect(sending.style!.framesPerSecond, 6);
     expect(tester.state(transmitter), same(state));
 
     await tester.tap(find.text('四角'));
     await tester.pump();
-    expect(circle, findsNothing);
+    expect(
+      tester.widget<HoshizoraTransmitter>(transmitter).style!.circularFrame,
+      isFalse,
+    );
     expect(tester.getSize(transmitter), squareSize);
     expect(tester.state(transmitter), same(state));
   });
