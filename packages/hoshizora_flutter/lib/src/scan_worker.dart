@@ -1,0 +1,168 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:hoshizora/hoshizora.dart';
+
+import 'camera_pixels.dart';
+
+/// A decoded frame's transfer progress and optional completed payload.
+class ScanUpdate {
+  ScanUpdate._(_ScanReply reply)
+    : status = reply.status,
+      progress = reply.progress,
+      framesSeen = reply.framesSeen,
+      framesAccepted = reply.framesAccepted,
+      payload = reply.payload?.materialize().asUint8List().asUnmodifiableView();
+
+  /// The transfer receiver's decision on this frame.
+  final ReceiveStatus status;
+
+  /// Fraction of source symbols reconstructed.
+  final double progress;
+
+  /// Camera images that reached the transfer receiver.
+  final int framesSeen;
+
+  /// Images that supplied accepted packets.
+  final int framesAccepted;
+
+  /// Completed, CRC-verified bytes, when this frame finished the transfer.
+  final Uint8List? payload;
+}
+
+/// Runs image conversion and transfer assembly off the UI isolate.
+class ScanWorker {
+  ScanWorker._() {
+    _events.listen(_onEvent);
+  }
+
+  final _events = ReceivePort();
+  final _ready = Completer<void>();
+  Isolate? _isolate;
+  late SendPort _commands;
+  Completer<ScanUpdate>? _pending;
+  bool _closed = false;
+
+  /// Starts one long-lived worker, with its own transfer receiver.
+  static Future<ScanWorker> start() async {
+    final worker = ScanWorker._();
+    final address = worker._events.sendPort;
+    try {
+      await Future.wait<void>([
+        Isolate.spawn(
+          _scanFrames,
+          address,
+          onError: address,
+          onExit: address,
+        ).then((isolate) {
+          if (worker._closed) {
+            isolate.kill(priority: Isolate.immediate);
+          } else {
+            worker._isolate = isolate;
+          }
+        }),
+        worker._ready.future,
+      ], eagerError: true);
+      return worker;
+    } catch (_) {
+      worker.dispose();
+      rethrow;
+    }
+  }
+
+  /// Submits one image. Returns null while busy or after disposal.
+  ///
+  /// Copying starts only after backpressure accepts the frame, so camera
+  /// callbacks can drop frames without queuing or retaining their bytes.
+  Future<ScanUpdate>? tryDecode(CameraPixels image) {
+    if (_closed || _pending != null) return null;
+    final pixels = TransferableTypedData.fromList([image.bytes]);
+    final operation = _pending = Completer<ScanUpdate>();
+    _commands.send((
+      bytes: pixels,
+      width: image.width,
+      height: image.height,
+      rowStride: image.rowStride,
+      pixelStride: image.pixelStride,
+      format: image.format,
+    ));
+    return operation.future;
+  }
+
+  void _onEvent(dynamic message) {
+    if (message is SendPort) {
+      _commands = message;
+      _ready.complete();
+    } else if (message is _ScanReply) {
+      final operation = _pending;
+      _pending = null;
+      operation?.complete(ScanUpdate._(message));
+    } else {
+      final detail = message is List && message.isNotEmpty
+          ? message.first.toString()
+          : 'worker exited';
+      _close(StateError('Scanner worker failed: $detail'));
+    }
+  }
+
+  /// Stops the worker and cancels any outstanding image.
+  void dispose() => _close(StateError('Scanner worker was disposed'));
+
+  void _close(StateError error) {
+    if (_closed) return;
+    _closed = true;
+    _events.close();
+    _isolate?.kill(priority: Isolate.immediate);
+    if (!_ready.isCompleted) _ready.completeError(error);
+    _pending?.completeError(error);
+    _pending = null;
+  }
+}
+
+typedef _ScanRequest = ({
+  TransferableTypedData bytes,
+  int width,
+  int height,
+  int rowStride,
+  int? pixelStride,
+  CameraPixelFormat format,
+});
+
+typedef _ScanReply = ({
+  ReceiveStatus status,
+  double progress,
+  int framesSeen,
+  int framesAccepted,
+  TransferableTypedData? payload,
+});
+
+void _scanFrames(SendPort updates) {
+  final frames = ReceivePort();
+  final receiver = HoshizoraReceiver();
+  updates.send(frames.sendPort);
+  frames.listen((message) {
+    final request = message as _ScanRequest;
+    final image = CameraPixels(
+      bytes: request.bytes.materialize().asUint8List(),
+      width: request.width,
+      height: request.height,
+      rowStride: request.rowStride,
+      pixelStride: request.pixelStride,
+      format: request.format,
+    ).toLuminance();
+    final status = image == null
+        ? ReceiveStatus.invalidFrame
+        : receiver.addImage(image).status;
+    final payload = status == ReceiveStatus.complete ? receiver.payload : null;
+    updates.send((
+      status: status,
+      progress: receiver.progress,
+      framesSeen: receiver.framesSeen,
+      framesAccepted: receiver.framesAccepted,
+      payload: payload == null
+          ? null
+          : TransferableTypedData.fromList([payload]),
+    ));
+  });
+}
