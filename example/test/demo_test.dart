@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoshizora_example/long_sample.dart';
 import 'package:hoshizora_example/main.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
 
@@ -28,4 +29,38 @@ void main() {
       expect(find.byType(HoshizoraTransmitter), findsNothing);
     },
   );
+
+  testWidgets('the same long sample keeps transmitting across speed changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HoshizoraDemo());
+    await tester.tap(find.text('長文サンプル（約6 KB）'));
+    await tester.pump();
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.controller!.text, longSampleText);
+    final sampleBytes = utf8.encode(longSampleText);
+    expect(sampleBytes.length, inInclusiveRange(5900, 6250));
+
+    await tester.tap(find.text('テキストを送信'));
+    await tester.pump();
+    final transmitter = find.byType(HoshizoraTransmitter);
+    final state = tester.state(transmitter);
+    expect(
+      tester.widget<HoshizoraTransmitter>(transmitter).payload,
+      sampleBytes,
+    );
+    expect(
+      tester.widget<HoshizoraTransmitter>(transmitter).style!.framesPerSecond,
+      8,
+    );
+
+    for (final fps in [4, 6, 8]) {
+      await tester.tap(find.text('$fps fps'));
+      await tester.pump();
+      final updated = tester.widget<HoshizoraTransmitter>(transmitter);
+      expect(updated.style!.framesPerSecond, fps);
+      expect(updated.payload, sampleBytes);
+      expect(tester.state(transmitter), same(state));
+    }
+  });
 }

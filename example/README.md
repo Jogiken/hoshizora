@@ -14,6 +14,11 @@ Choose **ファイルを選ぶ** to send the bytes of a local file. The filename
 shown for reference in the demo and is not part of the payload. Choose
 **停止** to stop the transmission.
 
+To compare frame rates with a fixed payload, choose **長文サンプル（約6 KB）**
+to load the Japanese sample and then choose **テキストを送信**. Use the
+**送信速度** control to switch between 4, 6, and 8 fps during transmission.
+To time each run from the start, select the rate and press **テキストを送信**
+again before starting a new scan.
 
 ## Android and iOS
 

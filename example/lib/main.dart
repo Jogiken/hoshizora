@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
 
+import 'long_sample.dart';
 import 'receive_page.dart';
 
 void main() => runApp(const HoshizoraDemo());
@@ -46,6 +47,7 @@ class _SendPageState extends State<_SendPage> {
   ({Uint8List bytes, String label})? _transmission;
   String? _error;
   int _generation = 0;
+  int _framesPerSecond = 8;
   bool _selecting = false;
 
   void _sendText() {
@@ -139,6 +141,13 @@ class _SendPageState extends State<_SendPage> {
                 children: [
                   Text('Hoshizora', style: theme.textTheme.headlineLarge),
                   const SizedBox(height: 20),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () => _text.text = longSampleText,
+                      child: const Text('長文サンプル（約6 KB）'),
+                    ),
+                  ),
                   TextField(
                     controller: _text,
                     minLines: 3,
@@ -168,6 +177,25 @@ class _SendPageState extends State<_SendPage> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      const Text('送信速度'),
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 4, label: Text('4 fps')),
+                          ButtonSegment(value: 6, label: Text('6 fps')),
+                          ButtonSegment(value: 8, label: Text('8 fps')),
+                        ],
+                        selected: {_framesPerSecond},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (selected) =>
+                            setState(() => _framesPerSecond = selected.single),
+                      ),
+                    ],
+                  ),
                   if (_error case final error?) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -184,6 +212,7 @@ class _SendPageState extends State<_SendPage> {
                     HoshizoraTransmitter(
                       key: ValueKey(_generation),
                       payload: transmission.bytes,
+                      style: HoshizoraStyle(framesPerSecond: _framesPerSecond),
                     ),
                   ],
                 ],
