@@ -1,6 +1,7 @@
 .dart_tool/
 build/
 .fvm/
+.flutter-plugins-dependencies
 pubspec_overrides.yaml
 .DS_Store
 .idea/
