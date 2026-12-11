@@ -15,7 +15,8 @@ not matter.
 > Status: the pure Dart codec supports p10 / p15 / p20 (EC M, mask 0)
 > and can reconstruct an LT-coded payload from luminance images.
 > Independent synthetic camera tests cover rotation, tilt, blur and noise.
-> Flutter widgets and real-device validation are upcoming milestones.
+> The Flutter transmitter and its web demo send text or local file bytes.
+> Camera scanning and real-device validation are upcoming milestones.
 
 ## Packages
 
@@ -43,3 +44,7 @@ Licensed under either of
 - [MNT License (the Minato License)](LICENSE-MNT)
 
 at your option. SPDX: `MIT OR LicenseRef-MNT`
+
+
+Try the [transmitter demo](example/README.md) to display encoded text or a
+local file as an animated frame sequence.

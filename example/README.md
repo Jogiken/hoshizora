@@ -10,4 +10,6 @@ fvm flutter run -d chrome
 ```
 
 Paste text and choose **テキストを送信** to display the animated transmission.
-Choose **停止** to stop it.
+Choose **ファイルを選ぶ** to send the bytes of a local file. The filename is
+shown for reference in the demo and is not part of the payload. Choose
+**停止** to stop the transmission.

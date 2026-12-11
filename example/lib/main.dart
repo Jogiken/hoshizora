@@ -1,15 +1,19 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
 
 void main() => runApp(const HoshizoraDemo());
 
-/// Web demo for sending text with the public Flutter widget.
+/// Web demo for sending text or files with the public Flutter widget.
 class HoshizoraDemo extends StatelessWidget {
   /// Creates the transmitter demo.
-  const HoshizoraDemo({super.key});
+  const HoshizoraDemo({super.key, this.selectFile});
+
+  /// Overrides the file dialog for an embedded demo or a widget test.
+  final Future<XFile?> Function()? selectFile;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -21,12 +25,14 @@ class HoshizoraDemo extends StatelessWidget {
         brightness: Brightness.dark,
       ),
     ),
-    home: const _SendPage(),
+    home: _SendPage(selectFile: selectFile ?? openFile),
   );
 }
 
 class _SendPage extends StatefulWidget {
-  const _SendPage();
+  const _SendPage({required this.selectFile});
+
+  final Future<XFile?> Function() selectFile;
 
   @override
   State<_SendPage> createState() => _SendPageState();
@@ -37,6 +43,7 @@ class _SendPageState extends State<_SendPage> {
   ({Uint8List bytes, String label})? _transmission;
   String? _error;
   int _generation = 0;
+  bool _selecting = false;
 
   void _sendText() {
     if (_text.text.isEmpty) {
@@ -44,6 +51,30 @@ class _SendPageState extends State<_SendPage> {
       return;
     }
     _start(utf8.encode(_text.text), 'テキスト');
+  }
+
+  Future<void> _pickFile() async {
+    setState(() {
+      _selecting = true;
+      _error = null;
+    });
+    try {
+      final file = await widget.selectFile();
+      if (file == null || !mounted) return;
+      final length = await file.length();
+      if (!mounted) return;
+      final limit = HoshizoraEncoder.maxPayloadBytes();
+      if (length > limit) {
+        setState(() => _error = '送信できるサイズは $limit バイトまでです。');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (mounted) _start(bytes, file.name);
+    } catch (_) {
+      if (mounted) setState(() => _error = '選んだファイルを読み込めませんでした。');
+    } finally {
+      if (mounted) setState(() => _selecting = false);
+    }
   }
 
   void _start(Uint8List bytes, String label) {
@@ -103,11 +134,18 @@ class _SendPageState extends State<_SendPage> {
                     runSpacing: 8,
                     children: [
                       FilledButton(
-                        onPressed: _sendText,
+                        onPressed: _selecting ? null : _sendText,
                         child: const Text('テキストを送信'),
                       ),
+                      OutlinedButton(
+                        onPressed: _selecting ? null : _pickFile,
+                        child: Text(_selecting ? '選択中…' : 'ファイルを選ぶ'),
+                      ),
                       if (transmission != null)
-                        TextButton(onPressed: _stop, child: const Text('停止')),
+                        TextButton(
+                          onPressed: _selecting ? null : _stop,
+                          child: const Text('停止'),
+                        ),
                     ],
                   ),
                   if (_error case final error?) ...[
