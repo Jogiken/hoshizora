@@ -8,12 +8,14 @@ import 'camera_pixels.dart';
 
 /// A decoded frame's transfer progress and optional completed payload.
 class ScanUpdate {
-  ScanUpdate._(_ScanReply reply)
-    : status = reply.status,
-      progress = reply.progress,
-      framesSeen = reply.framesSeen,
-      framesAccepted = reply.framesAccepted,
-      payload = reply.payload?.materialize().asUint8List().asUnmodifiableView();
+  /// Creates one result reported by a scan processor.
+  const ScanUpdate({
+    required this.status,
+    required this.progress,
+    required this.framesSeen,
+    required this.framesAccepted,
+    this.payload,
+  });
 
   /// The transfer receiver's decision on this frame.
   final ReceiveStatus status;
@@ -31,8 +33,17 @@ class ScanUpdate {
   final Uint8List? payload;
 }
 
+/// One receiver with bounded image processing.
+abstract interface class ScanProcessor {
+  /// Offers one frame, returning null if the processor cannot accept it.
+  Future<ScanUpdate>? tryDecode(CameraPixels image);
+
+  /// Releases the processor and cancels pending work.
+  void dispose();
+}
+
 /// Runs image conversion and transfer assembly off the UI isolate.
-class ScanWorker {
+class ScanWorker implements ScanProcessor {
   ScanWorker._() {
     _events.listen(_onEvent);
   }
@@ -75,6 +86,7 @@ class ScanWorker {
   ///
   /// Copying starts only after backpressure accepts the frame, so camera
   /// callbacks can drop frames without queuing or retaining their bytes.
+  @override
   Future<ScanUpdate>? tryDecode(CameraPixels image) {
     if (_closed || _pending != null) return null;
     final pixels = TransferableTypedData.fromList([image.bytes]);
@@ -97,7 +109,18 @@ class ScanWorker {
     } else if (message is _ScanReply) {
       final operation = _pending;
       _pending = null;
-      operation?.complete(ScanUpdate._(message));
+      operation?.complete(
+        ScanUpdate(
+          status: message.status,
+          progress: message.progress,
+          framesSeen: message.framesSeen,
+          framesAccepted: message.framesAccepted,
+          payload: message.payload
+              ?.materialize()
+              .asUint8List()
+              .asUnmodifiableView(),
+        ),
+      );
     } else {
       final detail = message is List && message.isNotEmpty
           ? message.first.toString()
@@ -107,6 +130,7 @@ class ScanWorker {
   }
 
   /// Stops the worker and cancels any outstanding image.
+  @override
   void dispose() => _close(StateError('Scanner worker was disposed'));
 
   void _close(StateError error) {
