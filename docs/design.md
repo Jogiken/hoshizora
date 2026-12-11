@@ -212,7 +212,10 @@ with length and CRC both zero.
 - Receiver: belief propagation (peeling). If it stalls with strictly fewer than
   10 % of source symbols missing, fall back to Gaussian elimination over the
   collected symbols.
-- After decoding, check the CRC-32. On mismatch, discard and keep collecting.
+- After decoding, check the CRC-32. On mismatch or a contradictory LT
+  equation, discard accumulated symbols and keep collecting for the same
+  transfer. A packet must match the active profile, payload length and CRC
+  as well as the transfer id.
 - Ignore packets whose transfer id differs from the first accepted one until
   the app resets the receiver.
 
@@ -410,7 +413,10 @@ class HoshizoraSymbol {
 class HoshizoraReceiver {
   HoshizoraReceiver();
   ReceiveResult addImage(LuminanceImage image);   // locate + sample + decode + collect
-  ReceiveResult addSymbolBits(...);               // for tests that skip the image stage
+  ReceiveResult addSymbolBits(Uint8List bits, {required HoshizoraProfile profile});
+  int get framesSeen;
+  int get framesAccepted;
+  int get framesRejected;
   double get progress;
   Uint8List? get payload;                         // non-null once complete and CRC passes
   void reset();
