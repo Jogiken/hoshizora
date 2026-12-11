@@ -225,7 +225,8 @@ Limit `K` to 8192 for now.
 
 The receiver reports `decodedSourceSymbols / K` as progress (this is what the
 canvas' progress ring shows), plus frames seen, frames accepted and frames
-rejected, for diagnostics.
+rejected, for diagnostics. Frames that add no packet (including duplicates)
+count as rejected. Reset clears the transfer, image tracking and diagnostics.
 
 ## 6. Image pipeline (receiver)
 
@@ -420,6 +421,15 @@ class HoshizoraReceiver {
   double get progress;
   Uint8List? get payload;                         // non-null once complete and CRC passes
   void reset();
+}
+
+enum ReceiveStatus {
+  accepted, complete, invalidFrame, foreignTransfer, duplicate,
+  integrityFailure, alreadyComplete,
+}
+
+class ReceiveResult {
+  ReceiveStatus get status;
 }
 ```
 

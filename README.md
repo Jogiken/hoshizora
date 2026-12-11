@@ -12,10 +12,10 @@ sampled modules and decode it with the standard algorithm. Frames are
 fountain-coded, so the receiver can start at any frame and missed frames do
 not matter.
 
-> Status: symbol coding and image-to-packet decoding are implemented for
-> p10 / p15 / p20 (EC M, mask 0), with independent synthetic camera tests
-> covering rotation, tilt, blur and noise. Transfer coding and Flutter widgets
-> are not implemented yet; real-device validation is pending.
+> Status: the pure Dart codec supports p10 / p15 / p20 (EC M, mask 0)
+> and can reconstruct an LT-coded payload from luminance images.
+> Independent synthetic camera tests cover rotation, tilt, blur and noise.
+> Flutter widgets and real-device validation are upcoming milestones.
 
 ## Packages
 

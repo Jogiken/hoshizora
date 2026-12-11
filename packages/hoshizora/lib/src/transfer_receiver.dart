@@ -1,8 +1,10 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'image_decoder.dart';
 import 'lt_decoder.dart';
 import 'lt_neighbours.dart';
+import 'luminance_image.dart';
 import 'profile.dart';
 import 'symbol.dart';
 import 'transfer_packet.dart';
@@ -39,11 +41,12 @@ class ReceiveResult {
   final ReceiveStatus status;
 }
 
-/// Reconstructs one transfer from received symbols.
+/// Reconstructs one transfer from images or already sampled symbols.
 class HoshizoraReceiver {
   /// Creates an empty receiver.
   HoshizoraReceiver();
 
+  final _imageDecoder = HoshizoraImageDecoder();
   _Transfer? _transfer;
   Uint8List? _payload;
   int _framesAccepted = 0, _framesRejected = 0;
@@ -67,11 +70,21 @@ class HoshizoraReceiver {
   /// Immutable original bytes once the transfer is complete and CRC passes.
   Uint8List? get payload => _payload;
 
-  /// Clears the transfer identity, payload and frame counts.
+  /// Clears the transfer identity, payload, image tracking and frame counts.
   void reset() {
+    _imageDecoder.reset();
     _transfer = null;
     _payload = null;
     _framesAccepted = _framesRejected = 0;
+  }
+
+  /// Locates and decodes a symbol in [image], then tries to collect its packet.
+  ReceiveResult addImage(LuminanceImage image) {
+    if (_payload != null) return _record(ReceiveStatus.alreadyComplete);
+    final decoded = _imageDecoder.decode(image);
+    final bytes = decoded.packet;
+    if (bytes == null) return _record(ReceiveStatus.invalidFrame);
+    return _addPacket(bytes, decoded.profile!);
   }
 
   /// Decodes a row-major Hoshizora symbol and tries to collect its packet.
