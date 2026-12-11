@@ -442,8 +442,10 @@ class ReceiveResult {
   smaller of the plate-to-dot and plate-to-accent L* distances.
 - `HoshizoraTransmitter`: widget showing a payload as an endless animation.
   Paints with `CustomPainter`: plate, data dots, random function-module fill,
-  frame and marker. Decoration outside the plate is a child/builder supplied
-  by the app (the canvas' particles and auroras live there).
+  frame and marker. The first ESI is painted immediately; subsequent ESIs
+  replace it at the configured rate. The clock pauses under disabled
+  `TickerMode` and cancels on disposal. The optional decoration is painted
+  behind the opaque plate. Changing the payload or profile starts a transfer.
 - `HoshizoraScanner`: widget using the `camera` package image stream; runs
   `HoshizoraReceiver` in a long-lived isolate, drops frames while busy, reports
   progress and completion.
