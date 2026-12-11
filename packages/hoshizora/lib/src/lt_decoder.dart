@@ -1,7 +1,20 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'lt_symbol.dart';
 import 'transfer_packet.dart';
+
+/// Outcome of trying the near-complete transfer's linear system.
+enum LtElimination {
+  /// Too many symbols are missing, or the current equations are insufficient.
+  waiting,
+
+  /// The system had a unique solution and all sources are now known.
+  recovered,
+
+  /// The equations conflict and the transfer's accumulated state is invalid.
+  inconsistent,
+}
 
 /// Resolves LT equations as soon as their only remaining source is known.
 class LtDecoder {
@@ -49,6 +62,58 @@ class LtDecoder {
       _bySource[index].add(row);
     }
     return true;
+  }
+
+  /// Solves over GF(2) when peeling leaves fewer than 10% of sources unknown.
+  ///
+  /// Copies the equations so a rank-deficient attempt leaves the peeling
+  /// state untouched for the next frame.
+  LtElimination tryEliminate() {
+    final missing = _sources.length - _decodedCount;
+    if (missing == 0) return LtElimination.recovered;
+    if (missing * 10 >= _sources.length) return LtElimination.waiting;
+    final pending = _bySource.expand((equations) => equations).toSet();
+    if (pending.length < missing) return LtElimination.waiting;
+
+    final pivots = <int, _Equation>{};
+    for (final equation in pending) {
+      final reduced = _Equation(
+        Set.of(equation.indices),
+        Uint8List.fromList(equation.rhs),
+      );
+      while (reduced.indices.isNotEmpty) {
+        final lead = reduced.indices.reduce(min);
+        final knownPivot = pivots[lead];
+        if (knownPivot == null) {
+          pivots[lead] = reduced;
+          break;
+        }
+        for (final index in knownPivot.indices) {
+          if (!reduced.indices.add(index)) reduced.indices.remove(index);
+        }
+        xorSymbolInto(reduced.rhs, knownPivot.rhs);
+      }
+      if (reduced.indices.isEmpty && !_isZero(reduced.rhs)) {
+        return LtElimination.inconsistent;
+      }
+    }
+    if (pivots.length != missing) return LtElimination.waiting;
+
+    // The lead is the smallest index in its row. Higher terms are already
+    // known when we substitute from high to low.
+    final order = pivots.keys.toList()..sort();
+    for (final lead in order.reversed) {
+      final row = pivots[lead]!;
+      for (final index in row.indices) {
+        if (index != lead) xorSymbolInto(row.rhs, _sources[index]!);
+      }
+      _sources[lead] = row.rhs;
+    }
+    _decodedCount = _sources.length;
+    for (final set in _bySource) {
+      set.clear();
+    }
+    return LtElimination.recovered;
   }
 
   bool _peel(_Equation first) {
