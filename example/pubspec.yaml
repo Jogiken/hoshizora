@@ -1,0 +1,18 @@
+name: hoshizora_example
+description: A web demo for the Hoshizora transmitter.
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hoshizora_flutter: ^0.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

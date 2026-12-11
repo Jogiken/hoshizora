@@ -37,3 +37,7 @@ jobs:
       - name: Test hoshizora_flutter
         working-directory: packages/hoshizora_flutter
         run: flutter test
+
+      - name: Test transmitter example
+        working-directory: example
+        run: flutter test

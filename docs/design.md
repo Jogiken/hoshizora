@@ -398,6 +398,7 @@ class ImageDecodeResult {
 // Milestone 3: transfer-level API (not implemented in milestone 1).
 class HoshizoraEncoder {
   HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId});
+  static int maxPayloadBytes({HoshizoraProfile profile = HoshizoraProfile.p15});
   int get sourceSymbolCount;
   HoshizoraSymbol symbolAt(int esi);   // deterministic for a given esi
 }
