@@ -41,3 +41,7 @@ jobs:
       - name: Test transmitter example
         working-directory: example
         run: flutter test
+
+      - name: Test transmitter example in Chrome
+        working-directory: example
+        run: flutter test --platform chrome
