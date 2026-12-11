@@ -1,0 +1,76 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hoshizora_flutter/hoshizora_flutter.dart';
+import 'package:hoshizora_flutter/src/camera_pixels.dart';
+import 'package:hoshizora_flutter/src/frame_painter.dart';
+import 'package:hoshizora_flutter/src/scan_worker.dart';
+
+import 'frame_painter_test.dart' show paint;
+
+CameraPixels blank() => CameraPixels(
+  bytes: Uint8List(80),
+  width: 10,
+  height: 8,
+  rowStride: 10,
+  format: CameraPixelFormat.luma,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('submits one frame at a time and closes pending work', () async {
+    final worker = await ScanWorker.start();
+    addTearDown(worker.dispose);
+
+    final first = worker.tryDecode(blank());
+    expect(worker.tryDecode(blank()), isNull);
+    final result = await first!;
+    expect(result.status, ReceiveStatus.invalidFrame);
+    expect(result.framesSeen, 1);
+    expect(result.progress, 0);
+
+    final second = worker.tryDecode(blank())!;
+    final cancelled = expectLater(second, throwsStateError);
+    worker.dispose();
+    await cancelled;
+    expect(worker.tryDecode(blank()), isNull);
+  });
+
+  test('retains transfer progress across painted camera frames', () async {
+    final worker = await ScanWorker.start();
+    addTearDown(worker.dispose);
+    const profile = HoshizoraProfile.p10;
+    final input = Uint8List.fromList(List.generate(200, (i) => (i * 83) & 255));
+    final sender = HoshizoraEncoder(input, profile: profile, transferId: 75);
+    final style = HoshizoraStyle();
+    for (var esi = 0; esi < 2; esi++) {
+      final symbol = sender.symbolAt(esi);
+      final side = (symbol.size + 7) * 6;
+      final rgba = await paint(FramePainter(symbol, style, esi), side);
+      final bgra = Uint8List(side * side * 4);
+      for (var offset = 0; offset < bgra.length; offset += 4) {
+        bgra[offset] = rgba.getUint8(offset + 2);
+        bgra[offset + 1] = rgba.getUint8(offset + 1);
+        bgra[offset + 2] = rgba.getUint8(offset);
+        bgra[offset + 3] = rgba.getUint8(offset + 3);
+      }
+      final result = await worker.tryDecode(
+        CameraPixels(
+          bytes: bgra,
+          width: side,
+          height: side,
+          rowStride: side * 4,
+          format: CameraPixelFormat.bgra,
+        ),
+      )!;
+      expect(
+        result.status,
+        esi == 0 ? ReceiveStatus.accepted : ReceiveStatus.complete,
+      );
+      expect(result.framesAccepted, esi + 1);
+      expect(result.progress, (esi + 1) / 2);
+      expect(result.payload, esi == 0 ? isNull : input);
+    }
+  });
+}
