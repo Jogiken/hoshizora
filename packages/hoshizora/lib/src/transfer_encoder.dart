@@ -48,6 +48,11 @@ class HoshizoraEncoder {
   final int _payloadLength;
   final int _crc32;
 
+  /// Largest number of bytes that [profile] can send in one transfer.
+  static int maxPayloadBytes({
+    HoshizoraProfile profile = HoshizoraProfile.p15,
+  }) => maxTransferPayloadBytes(profile);
+
   /// Number of systematic frames, including padding in the final source.
   int get sourceSymbolCount => _neighbours.sourceCount;
 

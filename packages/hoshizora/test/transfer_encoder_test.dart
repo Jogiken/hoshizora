@@ -10,6 +10,18 @@ import 'package:test/test.dart';
 }
 
 void main() {
+  test('exposes the payload size limit for each profile', () {
+    expect(HoshizoraEncoder.maxPayloadBytes(), 392 * 8192);
+    expect(
+      HoshizoraEncoder.maxPayloadBytes(profile: HoshizoraProfile.p10),
+      193 * 8192,
+    );
+    expect(
+      HoshizoraEncoder.maxPayloadBytes(profile: HoshizoraProfile.p20),
+      646 * 8192,
+    );
+  });
+
   test('systematic frames preserve payload order and pad the last symbol', () {
     for (final profile in HoshizoraProfile.values) {
       final t = transferSymbolSize(profile);

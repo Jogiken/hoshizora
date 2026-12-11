@@ -16,10 +16,14 @@ const _uint32Mask = 0xffffffff;
 int transferSymbolSize(HoshizoraProfile profile) =>
     profile.byteCapacity - transferHeaderSize;
 
+/// Largest payload byte length for a transfer with [profile].
+int maxTransferPayloadBytes(HoshizoraProfile profile) =>
+    maxTransferSourceSymbols * transferSymbolSize(profile);
+
 /// Number of source symbols; an empty payload has one padded symbol.
 int transferSourceCount(int payloadLength, HoshizoraProfile profile) {
   final size = transferSymbolSize(profile);
-  if (payloadLength < 0 || payloadLength > maxTransferSourceSymbols * size) {
+  if (payloadLength < 0 || payloadLength > maxTransferPayloadBytes(profile)) {
     throw ArgumentError.value(payloadLength, 'payloadLength');
   }
   return payloadLength == 0 ? 1 : (payloadLength - 1) ~/ size + 1;
@@ -73,7 +77,7 @@ Uint8List encodeTransferPacket(
   if (wire.getUint16(0) != _magic ||
       wire.getUint8(2) != _version ||
       wire.getUint8(3) != 0 ||
-      length > maxTransferSourceSymbols * transferSymbolSize(profile)) {
+      length > maxTransferPayloadBytes(profile)) {
     return null;
   }
   return (
