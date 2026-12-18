@@ -7,6 +7,10 @@ import 'camera_pixels.dart';
 import 'scan_source.dart';
 import 'scan_worker.dart';
 
+/// Builds an optional overlay for the most recent camera frame's status.
+typedef HoshizoraFrameStatusBuilder =
+    Widget Function(BuildContext context, HoshizoraScanFrameStatus status);
+
 /// Scans one Hoshizora transfer with the camera on Android or iOS.
 class HoshizoraScanner extends StatelessWidget {
   /// Creates a scanner that reports the first complete transfer.
@@ -15,6 +19,7 @@ class HoshizoraScanner extends StatelessWidget {
     required this.onComplete,
     this.onProgress,
     this.onError,
+    this.frameStatusBuilder,
     this.allowCircularFrames = false,
   });
 
@@ -26,6 +31,9 @@ class HoshizoraScanner extends StatelessWidget {
 
   /// Receives a camera or processing failure.
   final ValueChanged<Object>? onError;
+
+  /// Builds a status indicator above the live preview, if supplied.
+  final HoshizoraFrameStatusBuilder? frameStatusBuilder;
 
   /// Enables detection of experimental circular frames for this scan session.
   /// Create a new widget state to change this setting.
@@ -45,6 +53,7 @@ class HoshizoraScanner extends StatelessWidget {
       onComplete: onComplete,
       onProgress: onProgress,
       onError: onError,
+      frameStatusBuilder: frameStatusBuilder,
     );
   }
 }
@@ -59,6 +68,7 @@ class ScannerView extends StatefulWidget {
     required this.onComplete,
     this.onProgress,
     this.onError,
+    this.frameStatusBuilder,
   });
 
   /// Creates a camera source for a foreground session.
@@ -76,6 +86,9 @@ class ScannerView extends StatefulWidget {
   /// Receives a camera or processing failure.
   final ValueChanged<Object>? onError;
 
+  /// Builds an indicator for the current frame status.
+  final HoshizoraFrameStatusBuilder? frameStatusBuilder;
+
   @override
   State<ScannerView> createState() => _ScannerViewState();
 }
@@ -87,6 +100,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   int _revision = 0;
   bool _active = false, _complete = false, _failed = false, _closed = false;
   double _progress = 0;
+  var _frameStatus = HoshizoraScanFrameStatus.searching;
 
   @override
   void initState() {
@@ -105,6 +119,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     setState(() {
       _active = active;
       if (active) _failed = false;
+      _frameStatus = HoshizoraScanFrameStatus.searching;
     });
     _scheduleCamera();
   }
@@ -165,10 +180,11 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final processor = _processor;
     if (!_canRun(revision) || processor == null) return;
     final result = processor.tryDecode(image);
-    if (result != null) unawaited(_consume(processor, result));
+    if (result != null) unawaited(_consume(revision, processor, result));
   }
 
   Future<void> _consume(
+    int revision,
     ScanProcessor processor,
     Future<ScanUpdate> pending,
   ) async {
@@ -184,7 +200,11 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     if (_closed || _complete || !identical(_processor, processor)) return;
     final payload = update.payload;
     final progressChanged = update.progress != _progress;
-    if (progressChanged || payload != null) {
+    final statusChanged =
+        _canRun(revision) && update.frameStatus != _frameStatus;
+    if (statusChanged) _frameStatus = update.frameStatus;
+    final showStatusChange = statusChanged && widget.frameStatusBuilder != null;
+    if (progressChanged || payload != null || showStatusChange) {
       setState(() {
         _progress = update.progress;
         _complete = payload != null;
@@ -221,10 +241,16 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     if (_complete) return const Center(child: Text('Scan complete.'));
     final source = _source;
     if (source == null) return const Center(child: CircularProgressIndicator());
+    final frameStatusBuilder = widget.frameStatusBuilder;
     return Stack(
       fit: StackFit.expand,
       children: [
         Center(child: source.preview),
+        if (frameStatusBuilder != null)
+          Align(
+            alignment: Alignment.topCenter,
+            child: frameStatusBuilder(context, _frameStatus),
+          ),
         Align(
           alignment: Alignment.bottomCenter,
           child: LinearProgressIndicator(value: _progress),

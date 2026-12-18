@@ -16,6 +16,24 @@ CameraPixels blank() => CameraPixels(
   format: CameraPixelFormat.luma,
 );
 
+Future<CameraPixels> _lumaFrame(HoshizoraSymbol symbol, int frameIndex) async {
+  final side = (symbol.size + 7) * 6;
+  final rgba = await paint(
+    FramePainter(symbol, HoshizoraStyle(), frameIndex),
+    side,
+  );
+  return CameraPixels(
+    bytes: Uint8List.fromList([
+      for (var pixel = 0; pixel < side * side; pixel++)
+        rgba.getUint8(pixel * 4 + 1),
+    ]),
+    width: side,
+    height: side,
+    rowStride: side,
+    format: CameraPixelFormat.luma,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,6 +45,7 @@ void main() {
     expect(worker.tryDecode(blank()), isNull);
     final result = await first!;
     expect(result.status, ReceiveStatus.invalidFrame);
+    expect(result.frameStatus, HoshizoraScanFrameStatus.searching);
     expect(result.framesSeen, 1);
     expect(result.progress, 0);
 
@@ -35,6 +54,17 @@ void main() {
     worker.dispose();
     await cancelled;
     expect(worker.tryDecode(blank()), isNull);
+  });
+
+  test('reports an oriented frame even when its packet is rejected', () async {
+    final worker = await ScanWorker.start();
+    addTearDown(worker.dispose);
+
+    final image = await _lumaFrame(encodePacket(Uint8List(0)), 0);
+    final result = await worker.tryDecode(image)!;
+    expect(result.status, ReceiveStatus.invalidFrame);
+    expect(result.frameStatus, HoshizoraScanFrameStatus.frameDetected);
+    expect(result.payload, isNull);
   });
 
   test('retains progress across square and circular camera frames', () async {
@@ -68,6 +98,7 @@ void main() {
         result.status,
         esi == 0 ? ReceiveStatus.accepted : ReceiveStatus.complete,
       );
+      expect(result.frameStatus, HoshizoraScanFrameStatus.packetDecoded);
       expect(result.framesAccepted, esi + 1);
       expect(result.progress, (esi + 1) / 2);
       expect(result.payload, esi == 0 ? isNull : input);

@@ -471,6 +471,7 @@ enum ReceiveStatus {
 
 class ReceiveResult {
   ReceiveStatus get status;
+  bool? get frameDetected;                        // null if no image was searched
 }
 ```
 
@@ -494,6 +495,9 @@ class ReceiveResult {
   isolate, and drops new frames while a frame is in flight. The camera closes
   outside the foreground, while the transfer remains active. Callbacks report
   progress, completion with CRC-verified bytes, and camera or processing errors.
+  The optional `frameStatusBuilder` overlays the latest processed frame status
+  on the preview. The demo shows searching, a located frame without a readable
+  packet, and a decoded packet, even when transfer progress does not change.
   Set `allowCircularFrames` when creating the scanner to accept circular frames.
   Create a new widget state to scan another transfer or change this option.
 

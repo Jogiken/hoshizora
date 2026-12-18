@@ -60,6 +60,62 @@ class _FakeProcessor implements ScanProcessor {
 Widget host(ScannerView scanner) => MaterialApp(home: Scaffold(body: scanner));
 
 void main() {
+  testWidgets('the frame indicator follows the live camera result', (
+    tester,
+  ) async {
+    final source = _FakeSource();
+    final processor = _FakeProcessor();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      host(
+        ScannerView(
+          createSource: () async => source,
+          createProcessor: () async => processor,
+          onComplete: (_) {},
+          frameStatusBuilder: (_, status) => Text(status.name),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('searching'), findsOneWidget);
+
+    void finishFrame(HoshizoraScanFrameStatus status) {
+      processor.pending!.complete(
+        ScanUpdate(
+          status: status == HoshizoraScanFrameStatus.packetDecoded
+              ? ReceiveStatus.duplicate
+              : ReceiveStatus.invalidFrame,
+          frameStatus: status,
+          progress: 0,
+          framesSeen: 1,
+          framesAccepted: 0,
+        ),
+      );
+      processor.pending = null;
+    }
+
+    for (final status in [
+      HoshizoraScanFrameStatus.frameDetected,
+      HoshizoraScanFrameStatus.packetDecoded,
+      HoshizoraScanFrameStatus.searching,
+    ]) {
+      source.deliver();
+      finishFrame(status);
+      await tester.idle();
+      await tester.pump();
+      expect(find.text(status.name), findsOneWidget);
+    }
+
+    source.deliver();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    finishFrame(HoshizoraScanFrameStatus.frameDetected);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('searching'), findsOneWidget);
+    expect(find.text('frameDetected'), findsNothing);
+  });
+
   testWidgets('one in-flight frame can finish even when the camera is paused', (
     tester,
   ) async {
