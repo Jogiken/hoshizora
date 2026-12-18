@@ -1,10 +1,14 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'circular_locator.dart';
 import 'components.dart';
 import 'frame.dart';
 import 'frame_geometry.dart';
 import 'profile.dart';
+
+/// Which outlines to look for in a pair of adaptive masks.
+enum FrameSearch { square, squareAndCircular, circular }
 
 /// Finds up to eight oriented candidates in adaptive masks of both polarities.
 ///
@@ -15,6 +19,7 @@ List<LocatedFrame> locateFrames(
   int width,
   int height, {
   List<int>? region,
+  FrameSearch search = FrameSearch.square,
 }) {
   final found = <(double, LocatedFrame)>[];
   for (final polarity in [true, false]) {
@@ -31,6 +36,19 @@ List<LocatedFrame> locateFrames(
           component.pixels.length > component.width * component.height * .18) {
         continue;
       }
+      if (search != FrameSearch.square) {
+        final circle = locateCircularFrame(
+          component,
+          components,
+          width,
+          isBright: polarity,
+        );
+        if (circle != null) {
+          found.add((1, circle));
+        }
+      }
+      if (search == FrameSearch.circular) continue;
+      final mask = polarity ? bright : dark;
       final corners = fitFrameCorners([
         for (final p in component.pixels)
           Point(p % width + .5, p ~/ width + .5),
@@ -43,7 +61,6 @@ List<LocatedFrame> locateFrames(
       }
       area /= 2;
       if (area <= 0) continue;
-      final mask = polarity ? bright : dark;
       for (var i = 0; i < 4; i++) {
         final corner = corners[i],
             next = corners[(i + 1) % 4],
