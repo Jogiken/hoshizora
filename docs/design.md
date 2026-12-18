@@ -218,6 +218,12 @@ All integers big-endian. Header is 20 bytes:
 The rest of the packet is one encoding symbol of `T` bytes, where
 `T = capacity(profile) − 20`. All packets of a transfer have the same length.
 
+Choose the `profile` argument on the encoder or transmitter to set `T` to
+193, 392, or 646 bytes for p10, p15, or p20. A smaller profile uses fewer
+modules on each side of the plate, at the cost of more source frames for the
+same payload. The demo can switch profiles and starts a fresh transfer when
+the selection changes.
+
 ### 5.2 Fountain code
 
 LT code over `K = max(1, ceil(length / T))` source symbols (the payload
@@ -457,6 +463,7 @@ class ImageDecodeResult {
 // Milestone 3: transfer-level API (not implemented in milestone 1).
 class HoshizoraEncoder {
   HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId});
+  static int frameDataBytes({HoshizoraProfile profile = HoshizoraProfile.p15});
   static int maxPayloadBytes({HoshizoraProfile profile = HoshizoraProfile.p15});
   int get sourceSymbolCount;
   HoshizoraSymbol symbolAt(int esi);   // deterministic for a given esi

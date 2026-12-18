@@ -48,6 +48,11 @@ class HoshizoraEncoder {
   final int _payloadLength;
   final int _crc32;
 
+  /// Number of data bytes per frame, excluding the transfer header.
+  static int frameDataBytes({
+    HoshizoraProfile profile = HoshizoraProfile.p15,
+  }) => transferSymbolSize(profile);
+
   /// Largest number of bytes that [profile] can send in one transfer.
   static int maxPayloadBytes({
     HoshizoraProfile profile = HoshizoraProfile.p15,
