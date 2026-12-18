@@ -255,10 +255,16 @@ Limit `K` to 8192 for now.
 
 ### 5.3 Progress
 
-The receiver reports `decodedSourceSymbols / K` as progress (this is what the
-canvas' progress ring shows), plus frames seen, frames accepted and frames
-rejected, for diagnostics. Frames that add no packet (including duplicates)
-count as rejected. Reset clears the transfer, image tracking and diagnostics.
+The receiver reports `decodedSourceSymbols / K` as reconstruction progress.
+The scanner's progress bar uses reception progress, the rank of the received
+source and repair equations divided by `K`. The rank counts packets carrying
+independent information even when the sources have not yet been recovered.
+Reserve the final step for a payload that passes CRC. Resetting the transfer
+or discarding corrupted equations clears both measures.
+
+The receiver also reports frames seen, accepted, and rejected for diagnostics.
+Frames that add no packet (including duplicates) count as rejected. Reset
+clears the transfer, image tracking and diagnostics.
 
 ## 6. Image pipeline (receiver)
 
@@ -473,6 +479,7 @@ class HoshizoraReceiver {
   int get framesAccepted;
   int get framesRejected;
   double get progress;
+  double get receptionProgress;
   Uint8List? get payload;                         // non-null once complete and CRC passes
   void reset();
 }
@@ -507,7 +514,8 @@ class ReceiveResult {
   It uses the rear camera when available, keeps one receiver in a long-lived
   isolate, and drops new frames while a frame is in flight. The camera closes
   outside the foreground, while the transfer remains active. Callbacks report
-  progress, completion with CRC-verified bytes, and camera or processing errors.
+  reconstruction progress, completion with CRC-verified bytes, and camera or
+  processing errors. The bar shows reception progress as defined in §5.3.
   The optional `frameStatusBuilder` overlays the latest processed frame status
   on the preview. The demo shows searching, a located frame without a readable
   packet, and a decoded packet, even when transfer progress does not change.

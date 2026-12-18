@@ -24,6 +24,7 @@ class ScanUpdate {
   const ScanUpdate({
     required this.status,
     required this.progress,
+    required this.receptionProgress,
     required this.framesSeen,
     required this.framesAccepted,
     this.frameStatus = HoshizoraScanFrameStatus.searching,
@@ -40,6 +41,7 @@ class ScanUpdate {
   final double progress;
 
   /// Fraction of independent data collected, with completion gated by CRC.
+  final double receptionProgress;
 
   /// Camera images that reached the transfer receiver.
   final int framesSeen;
@@ -131,6 +133,7 @@ class ScanWorker implements ScanProcessor {
         ScanUpdate(
           status: message.status,
           progress: message.progress,
+          receptionProgress: message.receptionProgress,
           framesSeen: message.framesSeen,
           framesAccepted: message.framesAccepted,
           frameStatus: message.frameStatus,
@@ -176,6 +179,7 @@ typedef _ScanReply = ({
   ReceiveStatus status,
   HoshizoraScanFrameStatus frameStatus,
   double progress,
+  double receptionProgress,
   int framesSeen,
   int framesAccepted,
   TransferableTypedData? payload,
@@ -208,6 +212,7 @@ void _scanFrames((SendPort, bool) config) {
         _ => HoshizoraScanFrameStatus.searching,
       },
       progress: receiver.progress,
+      receptionProgress: receiver.receptionProgress,
       framesSeen: receiver.framesSeen,
       framesAccepted: receiver.framesAccepted,
       payload: payload == null

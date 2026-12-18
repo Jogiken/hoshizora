@@ -87,6 +87,7 @@ void main() {
               : ReceiveStatus.invalidFrame,
           frameStatus: status,
           progress: 0,
+          receptionProgress: 0,
           framesSeen: 1,
           framesAccepted: 0,
         ),
@@ -114,6 +115,47 @@ void main() {
     await tester.pump();
     expect(find.text('searching'), findsOneWidget);
     expect(find.text('frameDetected'), findsNothing);
+  });
+
+  testWidgets('the bar advances while collected repairs wait to decode', (
+    tester,
+  ) async {
+    final source = _FakeSource();
+    final processor = _FakeProcessor();
+    final decoded = <double>[];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      host(
+        ScannerView(
+          createSource: () async => source,
+          createProcessor: () async => processor,
+          onComplete: (_) {},
+          onProgress: decoded.add,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    for (final fraction in [1 / 3, 2 / 3]) {
+      source.deliver();
+      processor.pending!.complete(
+        ScanUpdate(
+          status: ReceiveStatus.accepted,
+          progress: 1 / 3,
+          receptionProgress: fraction,
+          framesSeen: 1,
+          framesAccepted: 1,
+        ),
+      );
+      processor.pending = null;
+      await tester.idle();
+      await tester.pump();
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(bar.value, fraction);
+    }
+    expect(decoded, [1 / 3]);
   });
 
   testWidgets('one in-flight frame can finish even when the camera is paused', (
@@ -146,6 +188,7 @@ void main() {
       ScanUpdate(
         status: ReceiveStatus.complete,
         progress: 1,
+        receptionProgress: 1,
         framesSeen: 1,
         framesAccepted: 1,
         payload: Uint8List.fromList([4, 2]),

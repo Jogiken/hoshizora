@@ -74,6 +74,16 @@ class HoshizoraReceiver {
     return transfer.decoder.decodedCount / transfer.neighbours.sourceCount;
   }
 
+  /// Fraction of independent data collected for the active transfer.
+  /// The final step is reported only after the payload passes CRC.
+  double get receptionProgress {
+    if (_payload != null) return 1;
+    final transfer = _transfer;
+    if (transfer == null) return 0;
+    final total = transfer.neighbours.sourceCount;
+    return min(transfer.decoder.rank, total - 1) / total;
+  }
+
   /// Immutable original bytes once the transfer is complete and CRC passes.
   Uint8List? get payload => _payload;
 

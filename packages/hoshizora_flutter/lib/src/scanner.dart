@@ -100,6 +100,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   int _revision = 0;
   bool _active = false, _complete = false, _failed = false, _closed = false;
   double _progress = 0;
+  double _receptionProgress = 0;
   var _frameStatus = HoshizoraScanFrameStatus.searching;
 
   @override
@@ -200,13 +201,15 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     if (_closed || _complete || !identical(_processor, processor)) return;
     final payload = update.payload;
     final progressChanged = update.progress != _progress;
+    _progress = update.progress;
+    final receptionChanged = update.receptionProgress != _receptionProgress;
     final statusChanged =
         _canRun(revision) && update.frameStatus != _frameStatus;
     if (statusChanged) _frameStatus = update.frameStatus;
     final showStatusChange = statusChanged && widget.frameStatusBuilder != null;
-    if (progressChanged || payload != null || showStatusChange) {
+    if (receptionChanged || payload != null || showStatusChange) {
       setState(() {
-        _progress = update.progress;
+        _receptionProgress = update.receptionProgress;
         _complete = payload != null;
       });
     }
@@ -253,7 +256,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
           ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: LinearProgressIndicator(value: _progress),
+          child: LinearProgressIndicator(value: _receptionProgress),
         ),
       ],
     );

@@ -14,9 +14,11 @@ void main() {
       isTrue,
     );
     expect(decoder.decodedCount, 0);
+    expect(decoder.rank, 2);
     expect(decoder.sourceAt(0), isNull);
     expect(decoder.addEquation([2], Uint8List.fromList([0x40, 0x01])), isTrue);
     expect(decoder.decodedCount, 3);
+    expect(decoder.rank, 3);
     expect(decoder.sourceAt(0), [0x10, 0xff]);
     expect(decoder.sourceAt(1), [0x20, 0x81]);
     expect(decoder.sourceAt(2), [0x40, 0x01]);
@@ -29,6 +31,7 @@ void main() {
     expect(decoder.addEquation([0, 2], Uint8List.fromList([0x50])), isTrue);
     expect(decoder.addEquation([0, 2], Uint8List.fromList([0x50])), isTrue);
     expect(decoder.decodedCount, 2);
+    expect(decoder.rank, 2);
     expect(decoder.sourceAt(2), [0x40]);
     expect(decoder.sourceAt(1), isNull);
     expect(decoder.addEquation([0, 2], Uint8List.fromList([0x51])), isFalse);
