@@ -27,6 +27,48 @@ void main() {
     }
   });
 
+  test('reception advances for useful repair frames before they peel', () {
+    final input = Uint8List.fromList(List.generate(785, (i) => i & 255));
+    final encoder = HoshizoraEncoder(input, transferId: 7);
+    final receiver = HoshizoraReceiver();
+    expect(receiver.receptionProgress, 0);
+
+    expect(addFrame(receiver, encoder.symbolAt(0)), ReceiveStatus.accepted);
+    expect(receiver.receptionProgress, 1 / 3);
+
+    // ESI 5 mixes sources 1 and 2. ESI 22 has the same information.
+    final repair = encoder.symbolAt(5);
+    expect(addFrame(receiver, repair), ReceiveStatus.accepted);
+    expect(receiver.progress, 1 / 3);
+    expect(receiver.receptionProgress, 2 / 3);
+    expect(addFrame(receiver, repair), ReceiveStatus.duplicate);
+    expect(addFrame(receiver, encoder.symbolAt(22)), ReceiveStatus.accepted);
+    expect(receiver.receptionProgress, 2 / 3);
+
+    expect(addFrame(receiver, encoder.symbolAt(1)), ReceiveStatus.complete);
+    expect(receiver.receptionProgress, 1);
+    expect(receiver.payload, input);
+    receiver.reset();
+    expect(receiver.receptionProgress, 0);
+  });
+
+  test('a full set of repair equations awaits verified completion', () {
+    final input = Uint8List(785)..last = 7;
+    final encoder = HoshizoraEncoder(input, transferId: 7);
+    final receiver = HoshizoraReceiver();
+
+    // These three independent rows have no single-source row to start peeling.
+    for (final esi in [4, 5, 3]) {
+      expect(addFrame(receiver, encoder.symbolAt(esi)), ReceiveStatus.accepted);
+    }
+    expect(receiver.progress, 0);
+    expect(receiver.receptionProgress, 2 / 3);
+    expect(receiver.payload, isNull);
+    expect(addFrame(receiver, encoder.symbolAt(1)), ReceiveStatus.complete);
+    expect(receiver.receptionProgress, 1);
+    expect(receiver.payload, input);
+  });
+
   test('invalid inputs and inputs after completion count as rejected', () {
     final receiver = HoshizoraReceiver();
     final first = HoshizoraEncoder(Uint8List.fromList([42]), transferId: 20);
@@ -109,6 +151,7 @@ void main() {
       );
       expect(receiver.payload, isNull);
       expect(receiver.progress, 0);
+      expect(receiver.receptionProgress, 0);
       expect(
         addFrame(receiver, wrongIdentity.symbolAt(0)),
         ReceiveStatus.foreignTransfer,

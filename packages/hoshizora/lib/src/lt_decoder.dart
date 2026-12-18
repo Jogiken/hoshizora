@@ -21,17 +21,23 @@ class LtDecoder {
   /// Makes a decoder for a new transfer with the given symbol dimensions.
   LtDecoder(int sourceCount, this._symbolSize)
     : _sources = List.filled(_checkedSourceCount(sourceCount), null),
-      _bySource = List.generate(sourceCount, (_) => <_Equation>{}) {
+      _bySource = List.generate(sourceCount, (_) => <_Equation>{}),
+      _coefficientPivots = List.filled(sourceCount, null) {
     if (_symbolSize < 1) throw ArgumentError.value(_symbolSize, 'symbolSize');
   }
 
   final int _symbolSize;
   final List<Uint8List?> _sources;
   final List<Set<_Equation>> _bySource;
+  final List<BigInt?> _coefficientPivots;
   int _decodedCount = 0;
+  int _rank = 0;
 
   /// Number of recovered source symbols.
   int get decodedCount => _decodedCount;
+
+  /// Number of independent equations collected, including pending repair rows.
+  int get rank => _rank;
 
   /// Read-only bytes of a recovered source symbol at [index].
   Uint8List? sourceAt(int index) => _sources[index]?.asUnmodifiableView();
@@ -57,11 +63,42 @@ class LtDecoder {
     if (remaining.isEmpty) return _isZero(rhs);
 
     final row = _Equation(remaining, rhs);
-    if (remaining.length == 1) return _peel(row);
-    for (final index in remaining) {
-      _bySource[index].add(row);
+    if (remaining.length == 1) {
+      if (!_peel(row)) return false;
+    } else {
+      for (final index in remaining) {
+        _bySource[index].add(row);
+      }
     }
+    _recordRank(remaining);
     return true;
+  }
+
+  void _recordRank(Set<int> indices) {
+    if (_rank == _sources.length) return;
+
+    // Zero in a pivot slot represents the single source at that index.
+    // This keeps the common systematic rows from allocating a wide bitset.
+    if (indices.length == 1 && _coefficientPivots[indices.single] == null) {
+      _coefficientPivots[indices.single] = BigInt.zero;
+      _rank++;
+      return;
+    }
+
+    var coefficients = BigInt.zero;
+    for (final index in indices) {
+      coefficients |= BigInt.one << index;
+    }
+    while (coefficients != BigInt.zero) {
+      final lead = coefficients.bitLength - 1;
+      final pivot = _coefficientPivots[lead];
+      if (pivot == null) {
+        _coefficientPivots[lead] = coefficients;
+        _rank++;
+        return;
+      }
+      coefficients ^= pivot == BigInt.zero ? BigInt.one << lead : pivot;
+    }
   }
 
   /// Solves over GF(2) when peeling leaves fewer than 10% of sources unknown.

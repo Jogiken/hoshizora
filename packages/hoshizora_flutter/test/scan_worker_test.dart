@@ -48,6 +48,7 @@ void main() {
     expect(result.frameStatus, HoshizoraScanFrameStatus.searching);
     expect(result.framesSeen, 1);
     expect(result.progress, 0);
+    expect(result.receptionProgress, 0);
 
     final second = worker.tryDecode(blank())!;
     final cancelled = expectLater(second, throwsStateError);
@@ -66,6 +67,33 @@ void main() {
     expect(result.frameStatus, HoshizoraScanFrameStatus.frameDetected);
     expect(result.payload, isNull);
   });
+
+  test(
+    'reports reception ahead of reconstruction for a repair frame',
+    () async {
+      final worker = await ScanWorker.start();
+      addTearDown(worker.dispose);
+      final input = Uint8List(387)..last = 7;
+      final sender = HoshizoraEncoder(
+        input,
+        profile: HoshizoraProfile.p10,
+        transferId: 7,
+      );
+      final first = await _lumaFrame(sender.symbolAt(0), 0);
+      expect((await worker.tryDecode(first)!).receptionProgress, 1 / 3);
+
+      final repair = await _lumaFrame(sender.symbolAt(5), 5);
+      final pending = await worker.tryDecode(repair)!;
+      expect(pending.status, ReceiveStatus.accepted);
+      expect(pending.progress, 1 / 3);
+      expect(pending.receptionProgress, 2 / 3);
+
+      final last = await _lumaFrame(sender.symbolAt(1), 1);
+      final complete = await worker.tryDecode(last)!;
+      expect(complete.receptionProgress, 1);
+      expect(complete.payload, input);
+    },
+  );
 
   test('retains progress across square and circular camera frames', () async {
     final worker = await ScanWorker.start(allowCircularFrames: true);
@@ -101,6 +129,7 @@ void main() {
       expect(result.frameStatus, HoshizoraScanFrameStatus.packetDecoded);
       expect(result.framesAccepted, esi + 1);
       expect(result.progress, (esi + 1) / 2);
+      expect(result.receptionProgress, (esi + 1) / 2);
       expect(result.payload, esi == 0 ? isNull : input);
     }
   });
