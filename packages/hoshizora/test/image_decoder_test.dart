@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:hoshizora/hoshizora.dart';
 import 'package:test/test.dart';
 
+import 'support/photometric.dart';
 import 'support/rasterizer.dart';
+import 'support/synthetic_camera.dart';
 import 'symbol_sampler_test.dart' show knownFrame;
 
 void main() {
@@ -120,5 +122,41 @@ void main() {
     );
     expect(result.isSuccess, isFalse);
     expect(result.failure, ImageDecodeFailure.symbolRejected);
+  });
+
+  test('reads a distant square from the original camera pixels', () {
+    const profile = HoshizoraProfile.p15;
+    final random = Random(0x150f);
+    final packet = Uint8List.fromList(
+      List.generate(profile.byteCapacity, (_) => random.nextInt(256)),
+    );
+    final scene = cameraScene(
+      encodePacket(packet, profile: profile),
+      moduleSize: 2,
+      rotation: .23,
+      tiltX: .22,
+      canvasWidth: 720,
+      canvasHeight: 480,
+    );
+    final image = degradeImage(
+      scene.image,
+      sigma: .7,
+      noise: 1.5,
+      gain: .9,
+      moire: 1,
+      seed: 0x511,
+      rowPadding: 7,
+    );
+    for (final allowCircularFrames in [false, true]) {
+      final decoder = HoshizoraImageDecoder(
+        allowCircularFrames: allowCircularFrames,
+      );
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final result = decoder.decode(image);
+        expect(result.packet, packet, reason: '${result.failure}');
+        expect(result.profile, profile);
+        expect(result.frame?.isCircular, isFalse);
+      }
+    }
   });
 }

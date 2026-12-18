@@ -321,6 +321,11 @@ BT.709 weights. Conversion ignores padding and rejects truncated planes.
 6. Tracking: when the previous frame was located, search first in its
    neighborhood (expanded by 20 %) and fall back to the full image.
 
+7. If the square does not decode from the normal masks and the downscaled
+   image, repeat the square search with a 24-level deviation from the local
+   mean. Map the resulting corners back to the input image and sample its
+   original grayscale pixels to preserve small dots.
+
 ### 6.4 Homography
 
 Solve the 3×3 homography from module coordinates of the four sharp corners
