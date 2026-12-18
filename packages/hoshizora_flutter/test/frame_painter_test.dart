@@ -163,25 +163,33 @@ void main() {
     }
   });
 
-  test('one orientation dot overlaps the circular stroke', () async {
-    const side = 600;
-    final bytes = await paint(
-      FramePainter(symbol, HoshizoraStyle(circularFrame: true), 0),
-      side,
-    );
+  test(
+    'one orientation dot marks a gap in a regular circular stroke',
+    () async {
+      const side = 600;
+      final bytes = await paint(
+        FramePainter(symbol, HoshizoraStyle(circularFrame: true), 0),
+        side,
+      );
 
-    int at(double radius, double angle) => pixel(
-      bytes,
-      side,
-      (side / 2 * (1 + radius * math.cos(angle))).floor(),
-      (side / 2 * (1 + radius * math.sin(angle))).floor(),
-    );
+      int at(double radius, double angle) => pixel(
+        bytes,
+        side,
+        (side / 2 * (1 + radius * math.cos(angle))).floor(),
+        (side / 2 * (1 + radius * math.sin(angle))).floor(),
+      );
 
-    expect(at(.975, -3 * math.pi / 4), 0xffd400ff);
-    for (final angle in [-math.pi / 4, math.pi / 4, 3 * math.pi / 4]) {
-      expect(at(.88, angle), 0x121317ff);
-    }
-  });
+      expect(at(.94, -3 * math.pi / 4), 0xffd400ff);
+      expect(at(.85, -3 * math.pi / 4), 0x121317ff);
+      expect(at(.94, -3 * math.pi / 4 - .10), 0x121317ff);
+      expect(at(.94, -3 * math.pi / 4 + .10), 0x121317ff);
+      expect(at(.94, -3 * math.pi / 4 + .23), 0xffd400ff);
+      for (final angle in [-math.pi / 4, math.pi / 4, 3 * math.pi / 4]) {
+        expect(at(.94, angle), 0xffd400ff);
+        expect(at(.953, angle), 0x121317ff);
+      }
+    },
+  );
 
   test('a larger blob near the data does not replace a ring marker', () async {
     const side = 460;

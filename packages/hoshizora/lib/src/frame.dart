@@ -14,7 +14,7 @@ class LocatedFrame {
     }
   }
 
-  /// Stroke-centre intersections for a square, marker centres for a circle.
+  /// Stroke-centre intersections for a square or virtual points on a circle.
   final List<Point<double>> corners;
 
   /// Whether frame and data are brighter than the plate.

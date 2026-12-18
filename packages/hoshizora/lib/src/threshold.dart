@@ -6,8 +6,11 @@ import 'luminance_image.dart';
 /// Adaptive mean threshold in both polarities, using an integral image.
 ///
 /// Returns (bright, dark) masks in packed row-major order. Only deviations
-/// greater than four luminance levels are foreground in either mask.
-(Uint8List, Uint8List) adaptiveThreshold(LuminanceImage image) {
+/// greater than [deviation] luminance levels are foreground in either mask.
+(Uint8List, Uint8List) adaptiveThreshold(
+  LuminanceImage image, {
+  int deviation = 4,
+}) {
   final w = image.width, h = image.height, stride = w + 1;
   final integral = Float64List(stride * (h + 1));
   for (var y = 0; y < h; y++) {
@@ -30,8 +33,8 @@ import 'luminance_image.dart';
               integral[y0 * stride + x0]) /
           ((x1 - x0) * (y1 - y0));
       final value = image.bytes[y * image.rowStride + x];
-      if (value > mean + 4) bright[y * w + x] = 1;
-      if (value < mean - 4) dark[y * w + x] = 1;
+      if (value > mean + deviation) bright[y * w + x] = 1;
+      if (value < mean - deviation) dark[y * w + x] = 1;
     }
   }
   return (bright, dark);

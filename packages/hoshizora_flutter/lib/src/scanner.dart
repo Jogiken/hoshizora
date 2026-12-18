@@ -27,7 +27,8 @@ class HoshizoraScanner extends StatelessWidget {
   /// Receives a camera or processing failure.
   final ValueChanged<Object>? onError;
 
-  /// Enables detection of experimental circular frames on the worker.
+  /// Enables detection of experimental circular frames for this scan session.
+  /// Create a new widget state to change this setting.
   final bool allowCircularFrames;
 
   @override

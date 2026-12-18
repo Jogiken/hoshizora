@@ -82,44 +82,84 @@ class HoshizoraImageDecoder {
       ]);
     }
     regions.add(null);
-    var sawFrame = false;
-    for (final region in regions) {
-      final frames = locateFrames(
-        bright,
-        dark,
-        image.width,
-        image.height,
-        region: region,
-        allowCircularFrames: allowCircularFrames,
-      );
-      sawFrame |= frames.isNotEmpty;
-      for (final frame in frames) {
-        for (final profile in HoshizoraProfile.values) {
-          final bits = sampleFrame(image, frame, profile);
-          if (bits == null) continue;
-          final result = decodeSymbolBits(bits, profile: profile);
-          if (!result.isSuccess) continue;
-          _previous = frame;
-          _width = image.width;
-          _height = image.height;
-          return ImageDecodeResult._success(
-            result.packet,
-            profile,
-            LocatedFrame(
-              [
-                for (final p in frame.corners)
-                  Point(
-                    p.x * input.width / image.width,
-                    p.y * input.height / image.height,
-                  ),
-              ],
-              isBright: frame.isBright,
-              isCircular: frame.isCircular,
+
+    LocatedFrame originalCoordinates(LocatedFrame frame) {
+      if (identical(input, image)) return frame;
+      return LocatedFrame(
+        [
+          for (final p in frame.corners)
+            Point(
+              p.x * input.width / image.width,
+              p.y * input.height / image.height,
             ),
-          );
-        }
+        ],
+        isBright: frame.isBright,
+        isCircular: frame.isCircular,
+      );
+    }
+
+    Iterable<List<LocatedFrame>> candidates() sync* {
+      (Uint8List, Uint8List)? strongMasks;
+      for (final region in regions) {
+        yield locateFrames(
+          bright,
+          dark,
+          image.width,
+          image.height,
+          region: region,
+          search: allowCircularFrames
+              ? FrameSearch.squareAndCircular
+              : FrameSearch.square,
+        );
+        if (!allowCircularFrames) continue;
+
+        // A higher contrast mask can separate the ring from faint reflections.
+        final (strongBright, strongDark) = strongMasks ??= adaptiveThreshold(
+          image,
+          deviation: 24,
+        );
+        yield locateFrames(
+          strongBright,
+          strongDark,
+          image.width,
+          image.height,
+          region: region,
+          search: FrameSearch.circular,
+        );
       }
     }
+
+    ImageDecodeResult? readFrame(LocatedFrame frame, {bool refine = false}) {
+      for (final profile in HoshizoraProfile.values) {
+        final bits = sampleFrame(image, frame, profile, refineCircular: refine);
+        if (bits == null) continue;
+        final result = decodeSymbolBits(bits, profile: profile);
+        if (!result.isSuccess) continue;
+        _previous = frame;
+        _width = image.width;
+        _height = image.height;
+        return ImageDecodeResult._success(
+          result.packet,
+          profile,
+          originalCoordinates(frame),
+        );
+      }
+      return null;
+    }
+
+    var sawFrame = false;
+    for (final frames in candidates()) {
+      sawFrame |= frames.isNotEmpty;
+      for (final frame in frames) {
+        final result = readFrame(frame);
+        if (result != null) return result;
+      }
+      for (final frame in frames.where((frame) => frame.isCircular)) {
+        final result = readFrame(frame, refine: true);
+        if (result != null) return result;
+      }
+    }
+
     _previous = null;
     return ImageDecodeResult._failure(
       sawFrame ? ImageDecodeFailure.symbolRejected : ImageDecodeFailure.noFrame,

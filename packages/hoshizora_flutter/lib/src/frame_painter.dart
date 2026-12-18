@@ -82,34 +82,27 @@ class FramePainter extends CustomPainter {
     const origin = Offset.zero;
     final accent = Paint()..color = style.accentColor;
     canvas.drawCircle(origin, 1, Paint()..color = style.plateColor);
-    canvas.drawCircle(
-      origin,
-      CircularFrameGeometry.ringRadius,
+    final ring = Rect.fromCircle(
+      center: origin,
+      radius: CircularFrameGeometry.ringRadius,
+    );
+    const gap = CircularFrameGeometry.gapHalfAngle;
+    canvas.drawArc(
+      ring,
+      CircularFrameGeometry.markerAngle + gap,
+      2 * math.pi - 2 * gap,
+      false,
       Paint()
         ..color = style.accentColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = CircularFrameGeometry.ringWidth,
     );
-    final marker = CircularFrameGeometry.markers.first;
+    const marker = CircularFrameGeometry.marker;
     canvas.drawCircle(
       Offset(marker.x, marker.y),
-      CircularFrameGeometry.firstMarkerRadius,
+      CircularFrameGeometry.markerRadius,
       accent,
     );
-    final ring = Rect.fromCircle(
-      center: origin,
-      radius: CircularFrameGeometry.ringRadius,
-    );
-    const halfSweep = CircularFrameGeometry.referenceArcHalfSweep;
-    final reference = Paint()
-      ..color = style.accentColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = CircularFrameGeometry.referenceArcWidth
-      ..strokeCap = StrokeCap.round;
-    for (final point in CircularFrameGeometry.markers.skip(1)) {
-      final angle = math.atan2(point.y, point.x);
-      canvas.drawArc(ring, angle - halfSweep, 2 * halfSweep, false, reference);
-    }
     _drawDots(canvas, accent, Paint()..color = style.dotColor, circular: true);
   }
 
