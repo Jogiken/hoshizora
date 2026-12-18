@@ -155,6 +155,7 @@ class HoshizoraImageDecoder {
       LocatedFrame frame, {
       required bool useOriginal,
       bool refine = false,
+      bool normaliseLighting = false,
     }) {
       final sampleImage = useOriginal ? input : image;
       final sampleLocation = useOriginal ? originalCoordinates(frame) : frame;
@@ -164,6 +165,7 @@ class HoshizoraImageDecoder {
           sampleLocation,
           profile,
           refineCircular: refine,
+          normaliseLighting: normaliseLighting,
         );
         if (bits == null) continue;
         final result = decodeSymbolBits(bits, profile: profile);
@@ -180,17 +182,36 @@ class HoshizoraImageDecoder {
       return null;
     }
 
+    final squares = <LocatedFrame>[];
     var sawFrame = false;
     for (final (frames, useOriginal) in candidates()) {
       sawFrame |= frames.isNotEmpty;
       for (final frame in frames) {
         final result = readFrame(frame, useOriginal: useOriginal);
         if (result != null) return result;
+        if (!frame.isCircular &&
+            !squares.any(
+              (previous) =>
+                  previous.isBright == frame.isBright &&
+                  Iterable<int>.generate(
+                    4,
+                  ).every((i) => previous.corners[i] == frame.corners[i]),
+            )) {
+          squares.add(frame);
+        }
       }
       for (final frame in frames.where((frame) => frame.isCircular)) {
         final result = readFrame(frame, useOriginal: useOriginal, refine: true);
         if (result != null) return result;
       }
+    }
+    for (final frame in squares) {
+      final result = readFrame(
+        frame,
+        useOriginal: true,
+        normaliseLighting: true,
+      );
+      if (result != null) return result;
     }
 
     _previous = null;

@@ -354,6 +354,14 @@ corners in pixel coordinates, clockwise from the marker, and the polarity.
 Degenerate maps and out-of-image samples fail rather than reading invalid
 pixels. Frame location is separate from this sampling step.
 
+If a square frame is located but its packet does not decode, the sampler
+also tries its original grayscale pixels with local illumination correction.
+It estimates each module's background at the four corners, then normalises
+the centre's contrast using the RMS of nearby responses in a 7×7 window.
+Negative responses contribute zero, and all data modules in the window
+count in the denominator. A lower bound on RMS limits gain near clipping. Symbol validation is required
+for this retry as for ordinary sampling.
+
 `HoshizoraImageDecoder.decode` connects preprocessing, location and sampling
 to the symbol codec. It returns one packet and profile with frame corners in
 original input coordinates, or `noFrame` / `symbolRejected`. It stores only a

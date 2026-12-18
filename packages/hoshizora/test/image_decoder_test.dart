@@ -159,4 +159,49 @@ void main() {
       }
     }
   });
+
+  test('reads a square over uneven reflected light', () {
+    const profile = HoshizoraProfile.p15;
+    final random = Random(0x568a);
+    final packet = Uint8List.fromList(
+      List.generate(profile.byteCapacity, (_) => random.nextInt(256)),
+    );
+    for (final (bright, whiteGlare) in [
+      (true, true),
+      (false, false),
+      (false, true),
+    ]) {
+      final scene = cameraScene(
+        encodePacket(packet, profile: profile),
+        moduleSize: 285 / (profile.size + 3),
+        rotation: .13,
+        tiltY: .13,
+        bright: bright,
+        canvasWidth: 720,
+        canvasHeight: 480,
+      );
+      final image = scene.image;
+      for (var y = 0; y < image.height; y++) {
+        for (var x = 0; x < image.width; x++) {
+          // A soft reflection lifts the background and limits dot contrast.
+          final r2 = pow((x - 300) / 83, 2) + pow((y - 195) / 93, 2);
+          final veil = 180 * exp(-.5 * r2);
+          final index = y * image.rowStride + x;
+          final ink = whiteGlare
+              ? image.bytes[index]
+              : 255 - image.bytes[index];
+          final value = (ink * (1 - veil / 820) + veil).round().clamp(0, 255);
+          image.bytes[index] = whiteGlare ? value : 255 - value;
+        }
+      }
+      final blurred = degradeImage(image, sigma: .48, noise: 1, seed: 0x88);
+      final result = HoshizoraImageDecoder().decode(blurred);
+      expect(
+        result.packet,
+        packet,
+        reason: '$bright $whiteGlare ${result.failure}',
+      );
+      expect(result.frame?.isBright, bright);
+    }
+  });
 }
