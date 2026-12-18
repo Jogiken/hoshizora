@@ -35,10 +35,14 @@ enum ReceiveStatus {
 
 /// Outcome of one call to the transfer receiver.
 class ReceiveResult {
-  const ReceiveResult._(this.status);
+  const ReceiveResult._(this.status, {this.frameDetected});
 
   /// How the receiver handled the input.
   final ReceiveStatus status;
+
+  /// Whether a frame candidate was located, even if its packet was rejected.
+  /// Null when the receiver did not search an image.
+  final bool? frameDetected;
 }
 
 /// Reconstructs one transfer from images or already sampled symbols.
@@ -86,8 +90,14 @@ class HoshizoraReceiver {
     if (_payload != null) return _record(ReceiveStatus.alreadyComplete);
     final decoded = _imageDecoder.decode(image);
     final bytes = decoded.packet;
-    if (bytes == null) return _record(ReceiveStatus.invalidFrame);
-    return _addPacket(bytes, decoded.profile!);
+    if (bytes == null) {
+      return _record(
+        ReceiveStatus.invalidFrame,
+        frameDetected: decoded.failure == ImageDecodeFailure.symbolRejected,
+      );
+    }
+    final result = _addPacket(bytes, decoded.profile!);
+    return ReceiveResult._(result.status, frameDetected: true);
   }
 
   /// Decodes a row-major Hoshizora symbol and tries to collect its packet.
@@ -133,13 +143,13 @@ class HoshizoraReceiver {
     return _record(ReceiveStatus.integrityFailure);
   }
 
-  ReceiveResult _record(ReceiveStatus status) {
+  ReceiveResult _record(ReceiveStatus status, {bool? frameDetected}) {
     if (status == ReceiveStatus.accepted || status == ReceiveStatus.complete) {
       _framesAccepted++;
     } else {
       _framesRejected++;
     }
-    return ReceiveResult._(status);
+    return ReceiveResult._(status, frameDetected: frameDetected);
   }
 }
 

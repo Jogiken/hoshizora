@@ -6,6 +6,18 @@ import 'package:hoshizora/hoshizora.dart';
 
 import 'camera_pixels.dart';
 
+/// What the scanner found in the most recent processed camera image.
+enum HoshizoraScanFrameStatus {
+  /// No frame candidate was found.
+  searching,
+
+  /// A frame candidate was found without a readable transfer packet.
+  frameDetected,
+
+  /// A transfer packet was read, including repeat packets.
+  packetDecoded,
+}
+
 /// A decoded frame's transfer progress and optional completed payload.
 class ScanUpdate {
   /// Creates one result reported by a scan processor.
@@ -14,14 +26,20 @@ class ScanUpdate {
     required this.progress,
     required this.framesSeen,
     required this.framesAccepted,
+    this.frameStatus = HoshizoraScanFrameStatus.searching,
     this.payload,
   });
 
   /// The transfer receiver's decision on this frame.
   final ReceiveStatus status;
 
+  /// Whether the camera image contained a frame or a readable packet.
+  final HoshizoraScanFrameStatus frameStatus;
+
   /// Fraction of source symbols reconstructed.
   final double progress;
+
+  /// Fraction of independent data collected, with completion gated by CRC.
 
   /// Camera images that reached the transfer receiver.
   final int framesSeen;
@@ -115,6 +133,7 @@ class ScanWorker implements ScanProcessor {
           progress: message.progress,
           framesSeen: message.framesSeen,
           framesAccepted: message.framesAccepted,
+          frameStatus: message.frameStatus,
           payload: message.payload
               ?.materialize()
               .asUint8List()
@@ -155,6 +174,7 @@ typedef _ScanRequest = ({
 
 typedef _ScanReply = ({
   ReceiveStatus status,
+  HoshizoraScanFrameStatus frameStatus,
   double progress,
   int framesSeen,
   int framesAccepted,
@@ -176,12 +196,17 @@ void _scanFrames((SendPort, bool) config) {
       pixelStride: request.pixelStride,
       format: request.format,
     ).toLuminance();
-    final status = image == null
-        ? ReceiveStatus.invalidFrame
-        : receiver.addImage(image).status;
+    final result = image == null ? null : receiver.addImage(image);
+    final status = result?.status ?? ReceiveStatus.invalidFrame;
     final payload = status == ReceiveStatus.complete ? receiver.payload : null;
     updates.send((
       status: status,
+      frameStatus: switch ((result?.frameDetected, status)) {
+        (true, ReceiveStatus.invalidFrame) =>
+          HoshizoraScanFrameStatus.frameDetected,
+        (true, _) => HoshizoraScanFrameStatus.packetDecoded,
+        _ => HoshizoraScanFrameStatus.searching,
+      },
       progress: receiver.progress,
       framesSeen: receiver.framesSeen,
       framesAccepted: receiver.framesAccepted,
