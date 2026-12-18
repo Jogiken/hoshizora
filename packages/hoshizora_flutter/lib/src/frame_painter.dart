@@ -24,6 +24,15 @@ class FramePainter extends CustomPainter {
     final extent = math.min(size.width, size.height);
     if (extent <= 0) return;
 
+    if (style.circularFrame && !style.debugSymbol) {
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.scale(extent / 2);
+      _drawCircularFrame(canvas);
+      canvas.restore();
+      return;
+    }
+
     final n = symbol.size.toDouble();
     final border = style.debugSymbol ? 4.0 : 3.5;
     final side = n + 2 * border;
@@ -66,16 +75,59 @@ class FramePainter extends CustomPainter {
     final dot = Paint()..color = style.dotColor;
     canvas.drawCircle(const Offset(-.6, -.6), 1.5, accent);
 
+    _drawDots(canvas, accent, dot);
+  }
+
+  void _drawCircularFrame(Canvas canvas) {
+    const origin = Offset.zero;
+    final accent = Paint()..color = style.accentColor;
+    canvas.drawCircle(origin, 1, Paint()..color = style.plateColor);
+    final ring = Rect.fromCircle(
+      center: origin,
+      radius: CircularFrameGeometry.ringRadius,
+    );
+    const gap = CircularFrameGeometry.gapHalfAngle;
+    canvas.drawArc(
+      ring,
+      CircularFrameGeometry.markerAngle + gap,
+      2 * math.pi - 2 * gap,
+      false,
+      Paint()
+        ..color = style.accentColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = CircularFrameGeometry.ringWidth,
+    );
+    const marker = CircularFrameGeometry.marker;
+    canvas.drawCircle(
+      Offset(marker.x, marker.y),
+      CircularFrameGeometry.markerRadius,
+      accent,
+    );
+    _drawDots(canvas, accent, Paint()..color = style.dotColor, circular: true);
+  }
+
+  void _drawDots(
+    Canvas canvas,
+    Paint accent,
+    Paint dot, {
+    bool circular = false,
+  }) {
     final random = math.Random(frameIndex & 0xffffffff);
+    final radius = circular
+        ? style.dotRadius * 2 * CircularFrameGeometry.dataRadius / symbol.size
+        : style.dotRadius;
     for (var y = 0; y < symbol.size; y++) {
       for (var x = 0; x < symbol.size; x++) {
         final on = symbol.layout.isFunction(x, y)
             ? random.nextBool()
             : symbol.isDark(x, y);
         if (on) {
+          final centre = circular
+              ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
+              : math.Point(x + .5, y + .5);
           canvas.drawCircle(
-            Offset(x + .5, y + .5),
-            style.dotRadius,
+            Offset(centre.x, centre.y),
+            radius,
             random.nextDouble() < .18 ? accent : dot,
           );
         }

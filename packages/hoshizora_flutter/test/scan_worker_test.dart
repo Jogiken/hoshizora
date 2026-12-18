@@ -37,14 +37,14 @@ void main() {
     expect(worker.tryDecode(blank()), isNull);
   });
 
-  test('retains transfer progress across painted camera frames', () async {
-    final worker = await ScanWorker.start();
+  test('retains progress across square and circular camera frames', () async {
+    final worker = await ScanWorker.start(allowCircularFrames: true);
     addTearDown(worker.dispose);
     const profile = HoshizoraProfile.p10;
     final input = Uint8List.fromList(List.generate(200, (i) => (i * 83) & 255));
     final sender = HoshizoraEncoder(input, profile: profile, transferId: 75);
-    final style = HoshizoraStyle();
     for (var esi = 0; esi < 2; esi++) {
+      final style = HoshizoraStyle(circularFrame: esi == 1);
       final symbol = sender.symbolAt(esi);
       final side = (symbol.size + 7) * 6;
       final rgba = await paint(FramePainter(symbol, style, esi), side);

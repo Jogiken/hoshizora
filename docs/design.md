@@ -478,6 +478,7 @@ class ReceiveResult {
 
 - `HoshizoraStyle`: opaque plate, dot and accent colors, dot radius in
   modules, frames per second, decoration builder, and a debug symbol option.
+  The experimental `circularFrame` option renders the geometry in §4.7.
   The constructor requires common polarity and asserts the 40 L*
   recommendation in debug builds. `minimumContrastLStar` reports the
   smaller of the plate-to-dot and plate-to-accent L* distances.
@@ -493,7 +494,8 @@ class ReceiveResult {
   isolate, and drops new frames while a frame is in flight. The camera closes
   outside the foreground, while the transfer remains active. Callbacks report
   progress, completion with CRC-verified bytes, and camera or processing errors.
-  Create a new widget state to scan another transfer.
+  Set `allowCircularFrames` when creating the scanner to accept circular frames.
+  Create a new widget state to scan another transfer or change this option.
 
 Names may change, but keep the split: geometry, coding and image processing in
 the pure Dart package; painting and camera in the Flutter package.
