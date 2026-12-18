@@ -19,19 +19,22 @@ Point<double> _discPoint(int x, int y, int n) {
   return Point(a.sign * radius * cos(angle), b.sign * radius * sin(angle));
 }
 
-LuminanceImage _render(HoshizoraSymbol symbol, {required bool bright}) {
+LuminanceImage _render(
+  HoshizoraSymbol symbol, {
+  required bool bright,
+  int background = 32,
+  bool marker = true,
+}) {
   final pixels = Uint8List(_side * _side);
   const firstX = -.94 * sqrt1_2, firstY = -.94 * sqrt1_2;
-  const diagonal = [-pi / 4, pi / 4, 3 * pi / 4];
   double luminance(double x, double y) {
     final radius = sqrt(x * x + y * y);
-    if (radius > 1) return 32;
+    if (radius > 1) return background.toDouble();
     final dx = x - firstX, dy = y - firstY;
-    if (dx * dx + dy * dy <= .042 * .042) return 240;
-    if ((radius - .94).abs() <= .006) return 240;
-    if ((radius - .94).abs() <= .0175) {
+    if (marker && dx * dx + dy * dy <= .042 * .042) return 240;
+    if ((radius - .94).abs() <= .006) {
       final angle = atan2(y, x);
-      if (diagonal.any((a) => (angle - a).abs() <= .028)) return 240;
+      if ((angle + 3 * pi / 4).abs() >= .20) return 240;
     }
     return 18;
   }
@@ -127,5 +130,45 @@ void main() {
       allowCircularFrames: true,
     ).decode(image);
     expect(result.packet, isEmpty);
+  });
+
+  test('rejects an open ring without its orientation marker', () {
+    final image = _render(
+      encodePacket(Uint8List(0)),
+      bright: true,
+      marker: false,
+    );
+    final result = HoshizoraImageDecoder(
+      allowCircularFrames: true,
+    ).decode(image);
+    expect(result.isSuccess, isFalse);
+  });
+
+  test('decodes a ring touching a low-contrast reflection', () {
+    const profile = HoshizoraProfile.p15;
+    final random = Random(0x15ca);
+    final packet = Uint8List.fromList(
+      List.generate(profile.byteCapacity, (_) => random.nextInt(256)),
+    );
+    final symbol = encodePacket(packet, profile: profile);
+    for (final bright in [true, false]) {
+      final image = _render(symbol, bright: bright, background: 18);
+      // A faint streak crosses the ring twice without reaching the data.
+      for (var y = 20; y < _side - 20; y++) {
+        for (var x = 481; x < 497; x++) {
+          final index = y * _side + x;
+          image.bytes[index] = (image.bytes[index] + (bright ? 22 : -22)).clamp(
+            0,
+            255,
+          );
+        }
+      }
+      final result = HoshizoraImageDecoder(
+        allowCircularFrames: true,
+      ).decode(image);
+      expect(result.packet, packet, reason: '$bright ${result.failure}');
+      expect(result.frame?.isCircular, isTrue);
+      expect(result.frame?.isBright, bright);
+    }
   });
 }

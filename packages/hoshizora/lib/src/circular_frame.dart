@@ -11,19 +11,22 @@ abstract final class CircularFrameGeometry {
   /// Outer limit of the projected square data grid.
   static const dataRadius = .80;
 
-  /// Width of the three short reference arcs on the ring.
-  static const referenceArcWidth = .035;
+  /// Angle at the centre of the gap, clockwise from the right.
+  static const markerAngle = -3 * pi / 4;
 
-  /// Half of each reference arc's angular sweep, in radians.
-  static const referenceArcHalfSweep = .028;
+  /// Half the gap's angular width, in radians.
+  static const gapHalfAngle = .20;
 
-  /// Radius of the dot marking the logical top-left corner.
-  static const firstMarkerRadius = .042;
+  /// Radius of the single orientation dot.
+  static const markerRadius = .042;
 
   static const _markerAxis = ringRadius * sqrt1_2;
 
-  /// Dot and arc centres, clockwise from top-left in symbol orientation.
-  static const markers = [
+  /// Centre of the dot on the ring, in the middle of the gap.
+  static const marker = Point(-_markerAxis, -_markerAxis);
+
+  /// Virtual reference points obtained from the fitted ring projection.
+  static const referencePoints = [
     Point(-_markerAxis, -_markerAxis),
     Point(_markerAxis, -_markerAxis),
     Point(_markerAxis, _markerAxis),

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:math';
 
 import 'circular_frame.dart';
+import 'circular_refinement.dart';
 import 'frame.dart';
 import 'homography.dart';
 import 'layout.dart';
@@ -12,14 +13,15 @@ import 'profile.dart';
 Uint8List? sampleFrame(
   LuminanceImage image,
   LocatedFrame frame,
-  HoshizoraProfile profile,
-) {
+  HoshizoraProfile profile, {
+  bool refineCircular = false,
+}) {
   final n = profile.size;
   Homography map;
   try {
     map = Homography.fromPoints(
       frame.isCircular
-          ? CircularFrameGeometry.markers
+          ? CircularFrameGeometry.referencePoints
           : [
               const Point(-1.5, -1.5),
               Point(n + 1.5, -1.5),
@@ -31,7 +33,9 @@ Uint8List? sampleFrame(
   } on ArgumentError {
     return null;
   }
-  final project = frame.isCircular
+  final project = frame.isCircular && refineCircular
+      ? refineCircularProjection(image, map, n, bright: frame.isBright)
+      : frame.isCircular
       ? (double x, double y) {
           final centre = CircularFrameGeometry.modulePoint(x, y, n);
           return map.project(centre.x, centre.y);

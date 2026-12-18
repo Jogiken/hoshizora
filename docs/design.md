@@ -174,11 +174,10 @@ in §3 is shared. The drawing and the scanner use the following geometry in
 units of the plate radius, with the origin at the centre and positive y
 pointing down.
 
-- The plate has radius 1. The accent ring has radius 0.94 and stroke width
-  0.012. The logical top-left marker is a filled dot of radius 0.042 centred
-  on the ring at angle −135°. The other three reference positions are
-  thickened sections of the same ring, 90° apart, with a stroke width of
-  0.035 and a half-sweep angle of 0.028 radians.
+- The plate has radius 1. The accent ring has radius 0.94 and uniform stroke
+  width 0.012, with a gap at angle −135° extending 0.20 radians to each side.
+  A single filled dot of radius 0.042 is centred on the ring in the middle
+  of the gap.
 - Normalise a logical module position into the square [-1, 1]². Map each
   concentric square to a circle whose radius is the square's half-width
   times 0.80. The position along one full side of a square covers one
@@ -186,12 +185,18 @@ pointing down.
   and increasing clockwise. See [Shirley and Chiu's concentric mapping](
   https://doi.org/10.1080/10867651.1997.10487479). A filled dot has radius
   1.60 times the style's dot radius divided by N.
-- The optional detector erodes each candidate ring to isolate its four
-  thicker sections, checks the projected stroke around the circumference and
-  orders the sections clockwise starting with the largest after rectification.
-  The homography uses the reference centres. The sampler
+- The optional detector fits the ring to an ellipse, finds the open arc and
+  the dot, and fits the projective transformation that aligns the arc ends and
+  dot centre while preserving the fitted outline. The dot's projected
+  shape helps constrain the fit. The sampler
   projects the circular module coordinates through that homography, then
   uses the same intensity thresholding and symbol decoder as §6.5.
+  If the initial sample does not decode, the detector refines the fit from
+  the intensity at expected module centres while keeping the fitted ring.
+- If the normal adaptive masks do not yield a packet, circular detection also
+  tries masks using a 24-level deviation from the local mean. This can isolate
+  a ring connected to a faint reflection. Module sampling still uses the
+  grayscale image.
 - Debug symbol still uses the standard square matrix in §4.5.
 
 ## 5. Transfer layer
@@ -406,16 +411,19 @@ class Homography {
 }
 
 class LocatedFrame {
-  LocatedFrame(List<Point<double>> corners, {required bool isBright});
+  LocatedFrame(List<Point<double>> corners, {required bool isBright, bool isCircular = false});
   List<Point<double>> get corners; // copied, read-only, clockwise from marker
   bool get isBright;
+  bool get isCircular;
 }
 
 class HoshizoraImageDecoder {
-  HoshizoraImageDecoder();
+  HoshizoraImageDecoder({bool allowCircularFrames = false});
   ImageDecodeResult decode(LuminanceImage image);
   void reset();
 }
+
+// CircularFrameGeometry exposes the experimental circular geometry (§4.7).
 
 enum ImageDecodeFailure { noFrame, symbolRejected }
 
@@ -445,7 +453,7 @@ class HoshizoraSymbol {
 }
 
 class HoshizoraReceiver {
-  HoshizoraReceiver();
+  HoshizoraReceiver({bool allowCircularFrames = false});
   ReceiveResult addImage(LuminanceImage image);   // locate + sample + decode + collect
   ReceiveResult addSymbolBits(Uint8List bits, {required HoshizoraProfile profile});
   int get framesSeen;
