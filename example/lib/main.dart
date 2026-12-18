@@ -48,6 +48,7 @@ class _SendPageState extends State<_SendPage> {
   String? _error;
   int _generation = 0;
   int _framesPerSecond = 8;
+  HoshizoraProfile _profile = HoshizoraProfile.p15;
   bool _circularPlate = false;
   bool _selecting = false;
 
@@ -69,7 +70,7 @@ class _SendPageState extends State<_SendPage> {
       if (file == null || !mounted) return;
       final length = await file.length();
       if (!mounted) return;
-      final limit = HoshizoraEncoder.maxPayloadBytes();
+      final limit = HoshizoraEncoder.maxPayloadBytes(profile: _profile);
       if (length > limit) {
         setState(() => _error = '送信できるサイズは $limit バイトまでです。');
         return;
@@ -84,7 +85,7 @@ class _SendPageState extends State<_SendPage> {
   }
 
   void _start(Uint8List bytes, String label) {
-    final limit = HoshizoraEncoder.maxPayloadBytes();
+    final limit = HoshizoraEncoder.maxPayloadBytes(profile: _profile);
     if (bytes.length > limit) {
       setState(() => _error = '送信できるサイズは $limit バイトまでです。');
       return;
@@ -94,6 +95,25 @@ class _SendPageState extends State<_SendPage> {
       _error = null;
       _generation++;
     });
+  }
+
+  void _changeProfile(HoshizoraProfile profile) {
+    final limit = HoshizoraEncoder.maxPayloadBytes(profile: profile);
+    if ((_transmission?.bytes.length ?? 0) > limit) {
+      setState(() => _error = 'この設定で送信できるサイズは $limit バイトまでです。');
+      return;
+    }
+    setState(() {
+      _profile = profile;
+      _error = null;
+    });
+    if (_transmission != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('新しい送信を開始しました。受信側で読み取りをやり直してください。')),
+        );
+    }
   }
 
   void _stop() {
@@ -218,6 +238,28 @@ class _SendPageState extends State<_SendPage> {
                       ),
                     ],
                   ),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      const Text('1枚あたりのデータ（バイト）'),
+                      SegmentedButton<HoshizoraProfile>(
+                        segments: [
+                          for (final profile in HoshizoraProfile.values)
+                            ButtonSegment(
+                              value: profile,
+                              label: Text(
+                                '${HoshizoraEncoder.frameDataBytes(profile: profile)}',
+                              ),
+                            ),
+                        ],
+                        selected: {_profile},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (selected) =>
+                            _changeProfile(selected.single),
+                      ),
+                    ],
+                  ),
                   if (_error case final error?) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -234,6 +276,7 @@ class _SendPageState extends State<_SendPage> {
                     HoshizoraTransmitter(
                       key: ValueKey(_generation),
                       payload: transmission.bytes,
+                      profile: _profile,
                       style: style,
                     ),
                   ],

@@ -22,6 +22,17 @@ void main() {
     );
   });
 
+  test('reports the data budget of each profile without the header', () {
+    expect(HoshizoraEncoder.frameDataBytes(), 392);
+    expect(
+      [
+        for (final profile in HoshizoraProfile.values)
+          HoshizoraEncoder.frameDataBytes(profile: profile),
+      ],
+      [193, 392, 646],
+    );
+  });
+
   test('systematic frames preserve payload order and pad the last symbol', () {
     for (final profile in HoshizoraProfile.values) {
       final t = transferSymbolSize(profile);

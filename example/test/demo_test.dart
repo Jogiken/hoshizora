@@ -101,4 +101,33 @@ void main() {
     expect(tester.getSize(transmitter), squareSize);
     expect(tester.state(transmitter), same(state));
   });
+
+  testWidgets('can choose fewer bytes per frame for the same long sample', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HoshizoraDemo());
+    await tester.tap(find.text('長文サンプル（約6 KB）'));
+    await tester.pump();
+    await tester.tap(find.text('テキストを送信'));
+    await tester.pump();
+
+    final transmitter = find.byType(HoshizoraTransmitter);
+    final original = tester.widget<HoshizoraTransmitter>(transmitter);
+    expect(original.profile, HoshizoraProfile.p15);
+
+    await tester.tap(find.text('193'));
+    await tester.pump();
+    final lessDense = tester.widget<HoshizoraTransmitter>(transmitter);
+    expect(lessDense.profile, HoshizoraProfile.p10);
+    expect(lessDense.payload, utf8.encode(longSampleText));
+    expect(lessDense.style!.framesPerSecond, original.style!.framesPerSecond);
+    expect(find.text('新しい送信を開始しました。受信側で読み取りをやり直してください。'), findsOneWidget);
+
+    await tester.tap(find.text('392'));
+    await tester.pump();
+    expect(
+      tester.widget<HoshizoraTransmitter>(transmitter).profile,
+      HoshizoraProfile.p15,
+    );
+  });
 }
