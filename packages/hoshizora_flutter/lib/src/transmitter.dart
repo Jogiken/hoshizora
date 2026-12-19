@@ -17,6 +17,7 @@ class HoshizoraTransmitter extends StatefulWidget {
     this.profile = HoshizoraProfile.p15,
     this.style,
     this.transferId,
+    this.legacyFormat = false,
   });
 
   /// The bytes to send. Supply a new buffer to change them.
@@ -30,6 +31,9 @@ class HoshizoraTransmitter extends StatefulWidget {
 
   /// A specific transfer ID, or null to choose a new one per transfer.
   final int? transferId;
+
+  /// Sends version 1 frames for older receivers.
+  final bool legacyFormat;
 
   @override
   State<HoshizoraTransmitter> createState() => _TransmitterState();
@@ -66,6 +70,7 @@ class _TransmitterState extends State<HoshizoraTransmitter> {
     final newTransfer =
         widget.profile != oldWidget.profile ||
         widget.transferId != oldWidget.transferId ||
+        widget.legacyFormat != oldWidget.legacyFormat ||
         !listEquals(widget.payload, oldWidget.payload);
     if (newTransfer) _startTransfer();
     final oldRate = (oldWidget.style ?? _defaultStyle).framesPerSecond;
@@ -77,6 +82,7 @@ class _TransmitterState extends State<HoshizoraTransmitter> {
       widget.payload,
       profile: widget.profile,
       transferId: widget.transferId,
+      legacyFormat: widget.legacyFormat,
     );
     _esi = 0;
     _symbol = _encoder.symbolAt(_esi);

@@ -6,6 +6,7 @@ import 'package:hoshizora/src/transfer_packet.dart';
 import 'package:test/test.dart';
 
 const _header = (
+  version: legacyTransferVersion,
   transferId: 0x89abcdef,
   payloadLength: 0x010203,
   payloadCrc32: 0xfedcba98,
@@ -61,6 +62,47 @@ void main() {
     }
   });
 
+  test('v2 whitens body only and preserves the LT equation', () {
+    const profile = HoshizoraProfile.p10;
+    const header = (
+      version: whitenedTransferVersion,
+      transferId: 0x89abcdef,
+      payloadLength: 0x010203,
+      payloadCrc32: 0xfedcba98,
+      esi: 0xffffffff,
+    );
+    final symbol = Uint8List(transferSymbolSize(profile));
+    final bytes = encodeTransferPacket(header, symbol, profile);
+    expect(bytes[2], whitenedTransferVersion);
+    expect(bytes.sublist(transferHeaderSize, transferHeaderSize + 16), [
+      56,
+      61,
+      120,
+      48,
+      234,
+      31,
+      160,
+      147,
+      10,
+      255,
+      46,
+      116,
+      96,
+      198,
+      163,
+      198,
+    ]);
+    final (decodedHeader, decodedSymbol) = decodeTransferPacket(
+      bytes,
+      profile,
+    )!;
+    expect(decodedHeader, header);
+    expect(decodedSymbol, everyElement(0));
+    expect(symbol, everyElement(0));
+    expect(bytes[transferHeaderSize], 56);
+    expect(() => decodedSymbol[0] = 1, throwsUnsupportedError);
+  });
+
   test('a bad magic, version, flags, length or profile rejects the packet', () {
     const profile = HoshizoraProfile.p10;
     final bytes = encodeTransferPacket(
@@ -104,6 +146,7 @@ void main() {
         expect(
           () => encodeTransferPacket(
             (
+              version: legacyTransferVersion,
               transferId: _header.transferId,
               payloadLength: 1,
               payloadCrc32: 0,

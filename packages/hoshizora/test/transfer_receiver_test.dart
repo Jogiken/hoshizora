@@ -93,6 +93,25 @@ void main() {
     expect(receiver.payload, isEmpty);
   });
 
+  test('legacy and current frames with the same ID remain separate', () {
+    final size = transferSymbolSize(HoshizoraProfile.p15);
+    final payload = Uint8List(size + 1)..[size] = 9;
+    final legacy = HoshizoraEncoder(
+      payload,
+      transferId: 17,
+      legacyFormat: true,
+    );
+    final current = HoshizoraEncoder(payload, transferId: 17);
+    final receiver = HoshizoraReceiver();
+    expect(addFrame(receiver, legacy.symbolAt(0)), ReceiveStatus.accepted);
+    expect(
+      addFrame(receiver, current.symbolAt(1)),
+      ReceiveStatus.foreignTransfer,
+    );
+    expect(addFrame(receiver, legacy.symbolAt(1)), ReceiveStatus.complete);
+    expect(receiver.payload, payload);
+  });
+
   test('a changed length alone does not match the active transfer', () {
     final size = transferSymbolSize(HoshizoraProfile.p15);
     final payload = Uint8List(size + 1)..[size] = 0xf0;

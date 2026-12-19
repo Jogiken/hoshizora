@@ -68,27 +68,6 @@ void main() {
     expect(result.payload, isNull);
   });
 
-  test('the v1 receiver rejects a packet with a v2 optical header', () async {
-    final worker = await ScanWorker.start();
-    addTearDown(worker.dispose);
-    const profile = HoshizoraProfile.p20;
-    final legacy = HoshizoraEncoder(
-      Uint8List.fromList([7]),
-      profile: profile,
-      transferId: 42,
-    ).symbolAt(0);
-    final packet = decodeSymbolBits(legacy.bits, profile: profile).packet!;
-    final symbol = encodePacket(
-      packet,
-      profile: profile,
-      frameHeader: HoshizoraFrameHeader.version2For(profile, 7),
-    );
-    final result = await worker.tryDecode(await _lumaFrame(symbol, 0))!;
-    expect(result.status, ReceiveStatus.unsupportedFormat);
-    expect(result.frameStatus, HoshizoraScanFrameStatus.unsupportedFormat);
-    expect(result.payload, isNull);
-  });
-
   test('reports a confirmed unsupported wire format without data', () async {
     final worker = await ScanWorker.start();
     addTearDown(worker.dispose);

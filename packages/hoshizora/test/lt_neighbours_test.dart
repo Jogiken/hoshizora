@@ -1,4 +1,5 @@
 import 'package:hoshizora/src/lt_neighbours.dart';
+import 'package:hoshizora/src/mulberry32.dart';
 import 'package:test/test.dart';
 
 void main() {
