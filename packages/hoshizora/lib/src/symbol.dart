@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'codewords.dart';
 import 'ec_blocks.dart';
+import 'frame_header.dart';
 import 'layout.dart';
 import 'profile.dart';
 import 'symbol_bits.dart';
@@ -9,9 +10,10 @@ import 'symbol_bits.dart';
 /// A packet encoded as masked data modules.
 ///
 /// Function modules are light placeholders. Renderers may fill those modules
-/// freely; [toDebugBits] draws the standard function patterns instead.
+/// freely outside the optical header. [toDebugBits] draws the standard
+/// function patterns instead.
 class HoshizoraSymbol {
-  HoshizoraSymbol._(this.profile, this.layout, this._bits);
+  HoshizoraSymbol._(this.profile, this.layout, this._bits, this.frameHeader);
 
   /// Fixed symbol version, EC M and mask 0 used for this symbol.
   final HoshizoraProfile profile;
@@ -19,6 +21,9 @@ class HoshizoraSymbol {
   /// Geometry identifying the meaningful data modules.
   final SymbolLayout layout;
   final Uint8List _bits;
+
+  /// Optional metadata painted separately from the data grid.
+  final HoshizoraFrameHeader? frameHeader;
 
   /// Modules per side, excluding a quiet zone.
   int get size => layout.size;
@@ -84,11 +89,13 @@ class SymbolDecodeResult {
 
 /// Encodes one opaque packet in byte mode, with RS EC M and mask 0.
 ///
-/// No transfer header is added. Empty packets are valid; a packet larger than
+/// No transfer packet header is added. An optional [frameHeader] is kept as
+/// optical metadata. Empty packets are valid; a packet larger than
 /// [HoshizoraProfile.byteCapacity] throws [RangeError]. The input is not kept.
 HoshizoraSymbol encodePacket(
   Uint8List packet, {
   HoshizoraProfile profile = HoshizoraProfile.p15,
+  HoshizoraFrameHeader? frameHeader,
 }) {
   RangeError.checkValueInInterval(
     packet.length,
@@ -111,7 +118,7 @@ HoshizoraSymbol encodePacket(
     index++;
   }
   assert(index == codewords.length * 8 + ec.remainderBits);
-  return HoshizoraSymbol._(profile, layout, bits);
+  return HoshizoraSymbol._(profile, layout, bits, frameHeader);
 }
 
 /// Decodes an N×N row-major matrix using the agreed [profile].

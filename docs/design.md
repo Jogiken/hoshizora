@@ -16,6 +16,8 @@ standard two-dimensional symbol.
 - The symbol is located by a custom frame around it (§4), not by finders.
 - Frames are fountain coded (§5): the receiver can start at any frame, frames
   can arrive in any order, and lost frames only cost time.
+- Versioned frames carry an optical header in the three finder regions. The
+  receiver reads it before choosing the data format (§4.8).
 
 Non-goals for now: compatibility with ordinary ISO/IEC 18004 readers, color multiplexing
 (several symbols in RGB channels), encryption (the app may encrypt the payload
@@ -37,8 +39,9 @@ before handing it over), compression (same).
 
 ### 3.1 Profiles
 
-The receiver does not read format or version information, so the profile is
-fixed in advance. Profiles are a closed list known to both sides:
+The ISO/IEC 18004 Model 2 format and version modules are not read. The data profile is
+fixed for each transfer. An optical header identifies the profile when
+present (§4.8); legacy frames use the fallback profile list.
 
 | id | version | N | EC | mask | byte-mode capacity |
 | --- | --- | --- | --- | --- | --- |
@@ -47,8 +50,7 @@ fixed in advance. Profiles are a closed list known to both sides:
 | `p20` | 20 | 97 | M | 0 | 666 |
 
 Capacities are the ISO byte-mode figures; verify them in tests against the EC
-block table. The receiver tries every profile on each image (§6.5); the list
-MUST stay short. `p15` is the default until real-device measurements say
+block table. The fallback list MUST stay short (§6.5). `p15` is the default until real-device measurements say
 otherwise. Mask is fixed to pattern 0 (`(x + y) % 2 == 0`): no standard reader
 needs to see the symbol, so mask penalty scoring is pointless.
 
@@ -134,9 +136,10 @@ All lengths in this section are in modules. The reference rendering is
 ### 4.3 Function modules
 
 The renderer MUST NOT leave function modules visibly empty, or the finder
-regions read as holes. Fill each function module with a dot of the data dot
-style with probability 0.5, chosen independently per frame from a PRNG seeded
-by the frame index. The decoder ignores them.
+regions read as holes. Fill each function module outside the optical header
+with a dot of the data dot style with probability 0.5, chosen independently
+per frame from a PRNG seeded by the frame index. The data-symbol decoder
+ignores function modules.
 
 ### 4.4 Decoration
 
@@ -204,7 +207,7 @@ pointing down.
 
 ### 4.8 Optical format header
 
-Version 2 defines three copies of a compact optical header at the top-left,
+Version 2 paints three copies of a compact optical header at the top-left,
 top-right and bottom-left finder regions. The geometry and coding are shared
 across format versions. The receiver projects the copies using only the
 oriented frame shape and corners, before selecting a data grid.
@@ -232,6 +235,9 @@ oriented frame shape and corners, before selecting a data grid.
   If needed, try up to four pilot-ranked translations within one projected
   cell. Correct up to two errors per BCH word, verify CRC, and require two
   independently validated copies to agree on the complete message.
+- With no confirmed header the decoder tries the legacy profile list. With a
+  confirmed unsupported version or profile it stops and reports that status.
+  Debug symbol draws standard function patterns in place of the optical header.
 
 ## 5. Transfer layer
 
@@ -385,7 +391,7 @@ a point on the horizon returns null; `inverted()` returns the inverse map.
 
 ### 6.5 Sampling
 
-For each profile:
+Read the optical header (§4.8) before trying the candidate data profiles.
 
 1. Build the homography for that profile's `N`.
 2. For every data module sample the grayscale image at its center (bilinear),
@@ -409,10 +415,12 @@ count in the denominator. A lower bound on RMS limits gain near clipping. Symbol
 for this retry as for ordinary sampling.
 
 `HoshizoraImageDecoder.decode` connects preprocessing, location and sampling
-to the symbol codec. It returns one packet and profile with frame corners in
-original input coordinates, or `noFrame` / `symbolRejected`. It stores only a
-location hint: try a 20 % expanded local region, then the full image on any
-unsuccessful local decode. Failure clears the hint; `reset()` clears it too.
+to the symbol codec. It returns a packet, profile, frame corners in original
+input coordinates, and the optical header when confirmed. Failure reports
+`noFrame`, `symbolRejected`, `unsupportedFormatVersion`, or
+`unsupportedProfile`. It searches an expanded local region based on the
+last location before falling back to the full image. A confirmed unsupported
+header ends the search for that image. Failure and `reset()` clear the hint.
 
 Later improvement, only if measurements need it: refine the homography by
 maximizing sample bimodality over small corner perturbations.
@@ -484,13 +492,16 @@ class HoshizoraImageDecoder {
 
 // CircularFrameGeometry exposes the experimental circular geometry (§4.7).
 
-enum ImageDecodeFailure { noFrame, symbolRejected }
+enum ImageDecodeFailure {
+  noFrame, symbolRejected, unsupportedFormatVersion, unsupportedProfile,
+}
 
 class ImageDecodeResult {
   bool get isSuccess;
   Uint8List? get packet;
   HoshizoraProfile? get profile;
   LocatedFrame? get frame;
+  HoshizoraFrameHeader? get header;
   ImageDecodeFailure? get failure;
 }
 
@@ -507,6 +518,7 @@ class HoshizoraSymbol {
   HoshizoraProfile get profile;
   int get size;                        // N
   SymbolLayout get layout;
+  HoshizoraFrameHeader? get frameHeader;
   Uint8List get bits;                   // read-only N×N bits, row-major
   bool isDark(int x, int y);           // after masking; meaningful for data modules
   Uint8List toDebugBits();           // fresh complete symbol matrix, no quiet zone
@@ -526,7 +538,7 @@ class HoshizoraReceiver {
 }
 
 enum ReceiveStatus {
-  accepted, complete, invalidFrame, foreignTransfer, duplicate,
+  accepted, complete, invalidFrame, unsupportedFormat, foreignTransfer, duplicate,
   integrityFailure, alreadyComplete,
 }
 
@@ -546,8 +558,10 @@ class ReceiveResult {
   recommendation in debug builds. `minimumContrastLStar` reports the
   smaller of the plate-to-dot and plate-to-accent L* distances.
 - `HoshizoraTransmitter`: widget showing a payload as an endless animation.
-  Paints with `CustomPainter`: plate, data dots, random function-module fill,
-  frame and marker. The first ESI is painted immediately; subsequent ESIs
+  Paints the plate, data dots, optional optical header, function-module fill,
+  frame and marker with `CustomPainter`. The transfer receiver reports optical
+  headers as unsupported in the version 1 transfer layer. The transmitter
+  sends version 1 transfers. The first ESI is painted immediately and subsequent ESIs
   replace it at the configured rate. The clock pauses under disabled
   `TickerMode` and cancels on disposal. When decoration is supplied, the
   opaque plate is inset to 90% of the square so the decoration is visible
@@ -559,8 +573,9 @@ class ReceiveResult {
   reconstruction progress, completion with CRC-verified bytes, and camera or
   processing errors. The bar shows reception progress as defined in §5.3.
   The optional `frameStatusBuilder` overlays the latest processed frame status
-  on the preview. The demo shows searching, a located frame without a readable
-  packet, and a decoded packet, even when transfer progress does not change.
+  on the preview. The demo distinguishes searching, a located frame without a
+  readable packet, an unsupported format, and a decoded packet. The status
+  updates even when transfer progress does not change.
   Set `allowCircularFrames` when creating the scanner to accept circular frames.
   Create a new widget state to scan another transfer or change this option.
 

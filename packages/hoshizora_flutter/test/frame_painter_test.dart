@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
 import 'package:hoshizora_flutter/src/frame_painter.dart';
 
+import '../../hoshizora/test/support/photometric.dart' show degradeImage;
+
 Future<ByteData> paint(
   FramePainter painter,
   int side, {
@@ -259,6 +261,110 @@ void main() {
     expect(result.packet, packet, reason: '${result.failure}');
     expect(result.frame!.isCircular, isTrue);
   });
+
+  test('reads aligned and tilted optical headers on both shapes', () async {
+    const side = 540, margin = 155, extent = side + 2 * margin;
+    for (final circular in [false, true]) {
+      for (final dark in [false, true]) {
+        final style = HoshizoraStyle(
+          circularFrame: circular,
+          plateColor: Color(dark ? 0xffffffff : 0xff121317),
+          dotColor: Color(dark ? 0xff000000 : 0xfff4f4f2),
+          accentColor: Color(dark ? 0xff002050 : 0xffffd400),
+          randomAccentDots: !dark,
+        );
+        for (final profile in HoshizoraProfile.values) {
+          final header = HoshizoraFrameHeader.version2For(profile, 51);
+          final symbol = encodePacket(
+            packet,
+            profile: profile,
+            frameHeader: header,
+          );
+          for (final angled in [false, true]) {
+            final pixels = await paint(
+              FramePainter(symbol, style, 1),
+              side,
+              horizontalMargin: margin,
+              verticalMargin: margin,
+              angled: angled,
+            );
+            final image = grayscale(pixels, extent, extent);
+            final decoded = HoshizoraImageDecoder(
+              allowCircularFrames: circular,
+            ).decode(image);
+            final reason =
+                '${profile.name}, circular=$circular, dark=$dark, angled=$angled';
+            expect(decoded.header, header, reason: reason);
+            expect(decoded.profile, profile, reason: reason);
+            expect(decoded.packet, packet, reason: reason);
+          }
+        }
+      }
+    }
+  });
+
+  test(
+    'reads the optical header through blur and a corner reflection',
+    () async {
+      const side = 640;
+      final header = HoshizoraFrameHeader.version2For(HoshizoraProfile.p15, 50);
+      final symbol = encodePacket(packet, frameHeader: header);
+      final pixels = await paint(
+        FramePainter(symbol, HoshizoraStyle(), 0),
+        side,
+      );
+      final reflected = grayscale(pixels, side, side);
+      for (var y = 0; y < side; y++) {
+        for (var x = 0; x < side; x++) {
+          // A soft reflection washes out much of the top-right header copy.
+          final r2 = math.pow((x - 586) / 18, 2) + math.pow((y - 53) / 17, 2);
+          final veil = math.exp(-r2 / 2);
+          final i = y * side + x;
+          reflected.bytes[i] =
+              (reflected.bytes[i] + (255 - reflected.bytes[i]) * veil).round();
+        }
+      }
+      final image = degradeImage(reflected, sigma: .6, noise: 1, seed: 88);
+      final decoded = HoshizoraImageDecoder().decode(image);
+      expect(decoded.header, header);
+      expect(decoded.packet, packet);
+    },
+  );
+
+  test(
+    'reports unknown optical versions and still reads legacy symbols',
+    () async {
+      const side = 640;
+      final decoder = HoshizoraImageDecoder();
+      final style = HoshizoraStyle();
+      for (final (header, failure) in [
+        (
+          HoshizoraFrameHeader(version: 3, profileId: 0, nonce: 7),
+          ImageDecodeFailure.unsupportedFormatVersion,
+        ),
+        (
+          HoshizoraFrameHeader(version: 2, profileId: 7, nonce: 7),
+          ImageDecodeFailure.unsupportedProfile,
+        ),
+      ]) {
+        final symbol = encodePacket(
+          packet,
+          profile: profile,
+          frameHeader: header,
+        );
+        final pixels = await paint(FramePainter(symbol, style, 0), side);
+        final decoded = decoder.decode(grayscale(pixels, side, side));
+        expect(decoded.failure, failure);
+        expect(decoded.header, header);
+        expect(decoded.packet, isNull);
+      }
+      final legacy = encodePacket(packet, profile: profile);
+      final pixels = await paint(FramePainter(legacy, style, 0), side);
+      final decoded = decoder.decode(grayscale(pixels, side, side));
+      expect(decoded.header, isNull);
+      expect(decoded.packet, packet);
+    },
+  );
 
   test('receives a transfer that switches between circle and square', () async {
     final payload = Uint8List.fromList(List.generate(5913, (i) => i & 255));
