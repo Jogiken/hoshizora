@@ -115,10 +115,11 @@ class HoshizoraReceiver {
         frameDetected: decoded.failure != ImageDecodeFailure.noFrame,
       );
     }
-    if (decoded.header != null) {
-      return _record(ReceiveStatus.unsupportedFormat, frameDetected: true);
-    }
-    final result = _addPacket(bytes, decoded.profile!);
+    final result = _addPacket(
+      bytes,
+      decoded.profile!,
+      opticalVersion: decoded.header?.version,
+    );
     return ReceiveResult._(result.status, frameDetected: true);
   }
 
@@ -133,10 +134,17 @@ class HoshizoraReceiver {
     return _addPacket(bytes, profile);
   }
 
-  ReceiveResult _addPacket(Uint8List bytes, HoshizoraProfile profile) {
+  ReceiveResult _addPacket(
+    Uint8List bytes,
+    HoshizoraProfile profile, {
+    int? opticalVersion,
+  }) {
     final packet = decodeTransferPacket(bytes, profile);
     if (packet == null) return _record(ReceiveStatus.invalidFrame);
     final (header, symbol) = packet;
+    if (opticalVersion != null && header.version != opticalVersion) {
+      return _record(ReceiveStatus.invalidFrame);
+    }
     final transfer = _transfer ??= _Transfer(header, profile);
     if (!transfer.matches(header, profile)) {
       return _record(ReceiveStatus.foreignTransfer);
@@ -194,6 +202,7 @@ class _Transfer {
 
   bool matches(TransferHeader other, HoshizoraProfile frameProfile) =>
       profile == frameProfile &&
+      header.version == other.version &&
       header.transferId == other.transferId &&
       header.payloadLength == other.payloadLength &&
       header.payloadCrc32 == other.payloadCrc32;

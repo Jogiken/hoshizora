@@ -40,8 +40,9 @@ before handing it over), compression (same).
 ### 3.1 Profiles
 
 The ISO/IEC 18004 Model 2 format and version modules are not read. The data profile is
-fixed for each transfer. An optical header identifies the profile when
-present (§4.8); legacy frames use the fallback profile list.
+fixed for each transfer. The optical header identifies the profile for
+versioned frames (§4.8); legacy frames use the fallback profile list.
+Versions 1 and 2 share these data profiles:
 
 | id | version | N | EC | mask | byte-mode capacity |
 | --- | --- | --- | --- | --- | --- |
@@ -234,7 +235,8 @@ oriented frame shape and corners, before selecting a data grid.
 - Sample on the original luminance image and classify using pilot contrast.
   If needed, try up to four pilot-ranked translations within one projected
   cell. Correct up to two errors per BCH word, verify CRC, and require two
-  independently validated copies to agree on the complete message.
+  independently validated copies to agree on the complete message. A
+  confirmed header's version must agree with the transfer packet version.
 - With no confirmed header the decoder tries the legacy profile list. With a
   confirmed unsupported version or profile it stops and reports that status.
   Debug symbol draws standard function patterns in place of the optical header.
@@ -248,7 +250,7 @@ All integers big-endian. Header is 20 bytes:
 | offset | size | field |
 | --- | --- | --- |
 | 0 | 2 | magic `0x48 0x5A` ("HZ") |
-| 2 | 1 | format version, `1` |
+| 2 | 1 | format version, `1` or `2` |
 | 3 | 1 | flags, `0` (reserved) |
 | 4 | 4 | transfer id, random per transfer |
 | 8 | 4 | payload length in bytes |
@@ -257,6 +259,13 @@ All integers big-endian. Header is 20 bytes:
 
 The rest of the packet is one encoding symbol of `T` bytes, where
 `T = capacity(profile) − 20`. All packets of a transfer have the same length.
+Version 1 writes the LT encoding symbol directly. Version 2 XORs it with
+a fresh Mulberry32 stream seeded with the low 32 bits of
+`transferId XOR ESI XOR 0x57484954`. Each draw contributes four bytes, least
+significant byte first, truncated to the body length. The receiver applies
+the same XOR after error correction and before using the frame as an LT
+equation. The visual pattern changes even when adjacent packets carry the
+same LT data, including trailing zero padding, at the same symbol capacity.
 
 Choose the `profile` argument on the encoder or transmitter to set `T` to
 193, 392, or 646 bytes for p10, p15, or p20. A smaller profile uses fewer
@@ -292,8 +301,8 @@ with length and CRC both zero.
   collected symbols.
 - After decoding, check the CRC-32. On mismatch or a contradictory LT
   equation, discard accumulated symbols and keep collecting for the same
-  transfer. A packet must match the active profile, payload length and CRC
-  as well as the transfer id.
+  transfer. A packet must match the active format version, profile, payload
+  length and CRC as well as the transfer id.
 - Ignore packets whose transfer id differs from the first accepted one until
   the app resets the receiver.
 
@@ -507,7 +516,7 @@ class ImageDecodeResult {
 
 // Milestone 3: transfer-level API (not implemented in milestone 1).
 class HoshizoraEncoder {
-  HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId});
+  HoshizoraEncoder(Uint8List payload, {HoshizoraProfile profile = HoshizoraProfile.p15, int? transferId, bool legacyFormat = false});
   static int frameDataBytes({HoshizoraProfile profile = HoshizoraProfile.p15});
   static int maxPayloadBytes({HoshizoraProfile profile = HoshizoraProfile.p15});
   int get sourceSymbolCount;
@@ -558,14 +567,13 @@ class ReceiveResult {
   recommendation in debug builds. `minimumContrastLStar` reports the
   smaller of the plate-to-dot and plate-to-accent L* distances.
 - `HoshizoraTransmitter`: widget showing a payload as an endless animation.
-  Paints the plate, data dots, optional optical header, function-module fill,
-  frame and marker with `CustomPainter`. The transfer receiver reports optical
-  headers as unsupported in the version 1 transfer layer. The transmitter
-  sends version 1 transfers. The first ESI is painted immediately and subsequent ESIs
-  replace it at the configured rate. The clock pauses under disabled
-  `TickerMode` and cancels on disposal. When decoration is supplied, the
+  Paints the plate, data dots, optical header, function-module fill, frame
+  and marker with `CustomPainter`. The encoder and transmitter send version
+  2 by default. Set `legacyFormat` to send version 1. The first ESI is painted
+  immediately and subsequent ESIs replace it at the configured rate. The clock
+  pauses under disabled `TickerMode` and cancels on disposal. When decoration is supplied, the
   opaque plate is inset to 90% of the square so the decoration is visible
-  only around it. Changing the payload or profile starts a transfer.
+  only around it. Changing the payload, profile, or format starts a transfer.
 - `HoshizoraScanner`: Android/iOS widget using the `camera` image stream.
   It uses the rear camera when available, keeps one receiver in a long-lived
   isolate, and drops new frames while a frame is in flight. The camera closes

@@ -1,34 +1,11 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'mulberry32.dart';
 import 'transfer_packet.dart';
 
 const _mask32 = 0xffffffff;
 const _wordRange = 0x100000000;
-
-/// Low 32 bits of a product, with intermediate values exact on the web.
-int _multiply32(int left, int right) {
-  final leftLow = left & 0xffff;
-  final rightLow = right & 0xffff;
-  final mixed = (left >>> 16) * rightLow + leftLow * (right >>> 16);
-  return (leftLow * rightLow + (mixed & 0xffff) * 0x10000) & _mask32;
-}
-
-/// Unsigned Mulberry32 draws for the version 1 transfer format.
-class Mulberry32 {
-  /// Initializes the generator from the low 32 bits of [seed].
-  Mulberry32(int seed) : _state = seed & _mask32;
-  int _state;
-
-  /// Advances the generator and returns a word in 0…0xffffffff.
-  int nextUint32() {
-    _state = (_state + 0x6d2b79f5) & _mask32;
-    final mixed = _multiply32(_state ^ (_state >>> 15), _state | 1);
-    final extra = _multiply32(mixed ^ (mixed >>> 7), mixed | 61);
-    final scrambled = (mixed ^ ((mixed + extra) & _mask32)) & _mask32;
-    return (scrambled ^ (scrambled >>> 14)) & _mask32;
-  }
-}
 
 /// Reconstructs the systematic or repair neighbours for a transfer.
 class LtNeighbours {
@@ -53,7 +30,7 @@ class LtNeighbours {
     if (esi < 0 || esi > _mask32) throw ArgumentError.value(esi, 'esi');
     if (esi < sourceCount) return [esi];
 
-    final prng = Mulberry32(transferId ^ _multiply32(esi, 0x9e3779b9));
+    final prng = Mulberry32(transferId ^ multiplyUint32(esi, 0x9e3779b9));
     final quantile = prng.nextUint32() / _wordRange * _cumulativeWeight.last;
     var low = 0, high = sourceCount - 1;
     while (low < high) {

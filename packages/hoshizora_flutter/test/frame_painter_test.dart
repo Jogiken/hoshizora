@@ -262,7 +262,7 @@ void main() {
     expect(result.frame!.isCircular, isTrue);
   });
 
-  test('reads aligned and tilted optical headers on both shapes', () async {
+  test('reads the v2 optical header and tiny payload on both shapes', () async {
     const side = 540, margin = 155, extent = side + 2 * margin;
     for (final circular in [false, true]) {
       for (final dark in [false, true]) {
@@ -274,12 +274,12 @@ void main() {
           randomAccentDots: !dark,
         );
         for (final profile in HoshizoraProfile.values) {
-          final header = HoshizoraFrameHeader.version2For(profile, 51);
-          final symbol = encodePacket(
+          final encoder = HoshizoraEncoder(
             packet,
             profile: profile,
-            frameHeader: header,
+            transferId: 42,
           );
+          final symbol = encoder.symbolAt(1);
           for (final angled in [false, true]) {
             final pixels = await paint(
               FramePainter(symbol, style, 1),
@@ -292,11 +292,15 @@ void main() {
             final decoded = HoshizoraImageDecoder(
               allowCircularFrames: circular,
             ).decode(image);
-            final reason =
-                '${profile.name}, circular=$circular, dark=$dark, angled=$angled';
-            expect(decoded.header, header, reason: reason);
-            expect(decoded.profile, profile, reason: reason);
-            expect(decoded.packet, packet, reason: reason);
+            expect(
+              decoded.header,
+              symbol.frameHeader,
+              reason:
+                  '${profile.name}, circular=$circular, dark=$dark, angled=$angled',
+            );
+            final receiver = HoshizoraReceiver(allowCircularFrames: circular);
+            expect(receiver.addImage(image).status, ReceiveStatus.complete);
+            expect(receiver.payload, packet);
           }
         }
       }
@@ -307,8 +311,7 @@ void main() {
     'reads the optical header through blur and a corner reflection',
     () async {
       const side = 640;
-      final header = HoshizoraFrameHeader.version2For(HoshizoraProfile.p15, 50);
-      final symbol = encodePacket(packet, frameHeader: header);
+      final symbol = HoshizoraEncoder(packet, transferId: 42).symbolAt(0);
       final pixels = await paint(
         FramePainter(symbol, HoshizoraStyle(), 0),
         side,
@@ -325,44 +328,60 @@ void main() {
         }
       }
       final image = degradeImage(reflected, sigma: .6, noise: 1, seed: 88);
-      final decoded = HoshizoraImageDecoder().decode(image);
-      expect(decoded.header, header);
-      expect(decoded.packet, packet);
+      expect(HoshizoraImageDecoder().decode(image).header, symbol.frameHeader);
+      final receiver = HoshizoraReceiver();
+      expect(receiver.addImage(image).status, ReceiveStatus.complete);
+      expect(receiver.payload, packet);
     },
   );
 
   test(
-    'reports unknown optical versions and still reads legacy symbols',
+    'reports unknown optical versions and rejects packet version conflicts',
     () async {
       const side = 640;
-      final decoder = HoshizoraImageDecoder();
+      final legacy = HoshizoraEncoder(
+        packet,
+        transferId: 42,
+        profile: profile,
+        legacyFormat: true,
+      ).symbolAt(0);
+      final body = decodeSymbolBits(legacy.bits, profile: profile).packet!;
+      final receiver = HoshizoraReceiver();
       final style = HoshizoraStyle();
-      for (final (header, failure) in [
+      for (final (header, status, failure) in [
         (
           HoshizoraFrameHeader(version: 3, profileId: 0, nonce: 7),
+          ReceiveStatus.unsupportedFormat,
           ImageDecodeFailure.unsupportedFormatVersion,
         ),
         (
           HoshizoraFrameHeader(version: 2, profileId: 7, nonce: 7),
+          ReceiveStatus.unsupportedFormat,
           ImageDecodeFailure.unsupportedProfile,
+        ),
+        (
+          HoshizoraFrameHeader.version2For(profile, 7),
+          ReceiveStatus.invalidFrame,
+          null,
         ),
       ]) {
         final symbol = encodePacket(
-          packet,
+          body,
           profile: profile,
           frameHeader: header,
         );
         final pixels = await paint(FramePainter(symbol, style, 0), side);
-        final decoded = decoder.decode(grayscale(pixels, side, side));
-        expect(decoded.failure, failure);
-        expect(decoded.header, header);
-        expect(decoded.packet, isNull);
+        final image = grayscale(pixels, side, side);
+        expect(HoshizoraImageDecoder().decode(image).failure, failure);
+        expect(receiver.addImage(image).status, status);
+        expect(receiver.payload, isNull);
       }
-      final legacy = encodePacket(packet, profile: profile);
       final pixels = await paint(FramePainter(legacy, style, 0), side);
-      final decoded = decoder.decode(grayscale(pixels, side, side));
-      expect(decoded.header, isNull);
-      expect(decoded.packet, packet);
+      expect(
+        receiver.addImage(grayscale(pixels, side, side)).status,
+        ReceiveStatus.complete,
+      );
+      expect(receiver.payload, packet);
     },
   );
 
