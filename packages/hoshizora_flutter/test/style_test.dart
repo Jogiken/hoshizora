@@ -9,6 +9,7 @@ void main() {
     expect(style.plateColor, const Color(0xff121317));
     expect(style.dotColor, const Color(0xfff4f4f2));
     expect(style.accentColor, const Color(0xffffd400));
+    expect(style.randomAccentDots, isTrue);
     expect(style.dotRadius, .3);
     expect(style.framesPerSecond, 8);
     expect(style.debugSymbol, isFalse);

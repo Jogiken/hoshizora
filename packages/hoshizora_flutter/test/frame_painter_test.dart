@@ -87,6 +87,60 @@ void main() {
   final symbol = encodePacket(packet, profile: profile);
   const scale = 6;
 
+  for (final circular in [false, true]) {
+    test(
+      'disabling random accent dots preserves fill (circular: $circular)',
+      () async {
+        const side = 768;
+        const accent = 0xffd400ff;
+        const dot = 0xf4f4f2ff;
+        const plate = 0x121317ff;
+        final enabled = await paint(
+          FramePainter(symbol, HoshizoraStyle(circularFrame: circular), 3),
+          side,
+        );
+        final disabled = await paint(
+          FramePainter(
+            symbol,
+            HoshizoraStyle(circularFrame: circular, randomAccentDots: false),
+            3,
+          ),
+          side,
+        );
+
+        int sample(ByteData data, math.Point<double> point) {
+          final offset = circular
+              ? point * (side / 2) + math.Point(side / 2, side / 2)
+              : (point + const math.Point(3.5, 3.5)) *
+                    (side / (symbol.size + 7));
+          return pixel(data, side, offset.x.floor(), offset.y.floor());
+        }
+
+        var accents = 0;
+        for (var y = 0; y < symbol.size; y++) {
+          for (var x = 0; x < symbol.size; x++) {
+            final centre = circular
+                ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
+                : math.Point(x + .5, y + .5);
+            final color = sample(enabled, centre);
+            expect(color, isIn([plate, dot, accent]));
+            expect(sample(disabled, centre), color == accent ? dot : color);
+            if (color == accent) accents++;
+          }
+        }
+        expect(accents, greaterThan(0));
+        final marker = circular
+            ? CircularFrameGeometry.marker
+            : const math.Point(-.6, -.6);
+        final frame = circular
+            ? const math.Point(CircularFrameGeometry.ringRadius, 0.0)
+            : math.Point(symbol.size / 2, -1.5);
+        expect(sample(disabled, marker), accent);
+        expect(sample(disabled, frame), accent);
+      },
+    );
+  }
+
   test(
     'draws an open frame beside its marker and centres the square',
     () async {

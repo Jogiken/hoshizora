@@ -122,13 +122,15 @@ class FramePainter extends CustomPainter {
             ? random.nextBool()
             : symbol.isDark(x, y);
         if (on) {
+          // Keep the random fill identical when accent dots are disabled.
+          final accentDot = random.nextDouble() < .18;
           final centre = circular
               ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
               : math.Point(x + .5, y + .5);
           canvas.drawCircle(
             Offset(centre.x, centre.y),
             radius,
-            random.nextDouble() < .18 ? accent : dot,
+            accentDot && style.randomAccentDots ? accent : dot,
           );
         }
       }

@@ -14,6 +14,7 @@ class HoshizoraStyle {
     this.plateColor = const Color(0xff121317),
     this.dotColor = const Color(0xfff4f4f2),
     this.accentColor = const Color(0xffffd400),
+    this.randomAccentDots = true,
     this.dotRadius = .3,
     this.framesPerSecond = 8,
     this.decorationBuilder,
@@ -60,6 +61,12 @@ class HoshizoraStyle {
   /// The frame and orientation marker color, also used for some dots.
   final Color accentColor;
 
+  /// Whether some filled modules use [accentColor] in each frame.
+  ///
+  /// Turning this off paints every filled module with [dotColor] without
+  /// changing its position or the accent on the frame and marker.
+  final bool randomAccentDots;
+
   /// The radius of a filled dot in modules.
   final double dotRadius;
 
@@ -82,6 +89,10 @@ class HoshizoraStyle {
 
   /// Whether both colors reach the 40 L* recommendation.
   bool get hasRecommendedContrast => minimumContrastLStar >= 40;
+
+  /// Signed CIE L* difference of [color] from [background].
+  static double contrastLStar(Color color, Color background) =>
+      _lStar(color) - _lStar(background);
 }
 
 double _lStar(Color color) {

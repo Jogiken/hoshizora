@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoshizora_example/long_sample.dart';
 import 'package:hoshizora_example/main.dart';
 import 'package:hoshizora_flutter/hoshizora_flutter.dart';
+// ignore: implementation_imports
+import 'package:hoshizora_flutter/src/frame_painter.dart';
 
 void main() {
   testWidgets(
@@ -129,5 +131,83 @@ void main() {
       tester.widget<HoshizoraTransmitter>(transmitter).profile,
       HoshizoraProfile.p15,
     );
+  });
+
+  testWidgets('can set dot and accent colors independently while sending', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HoshizoraDemo());
+    await tester.enterText(find.byType(TextField), '星空');
+    await tester.tap(find.text('テキストを送信'));
+    await tester.pump();
+
+    final transmitter = find.byType(HoshizoraTransmitter);
+    final state = tester.state(transmitter);
+    HoshizoraStyle style() =>
+        tester.widget<HoshizoraTransmitter>(transmitter).style!;
+    FramePainter frame() =>
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: transmitter,
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .painter!
+            as FramePainter;
+
+    void expectSameFrame(FramePainter previous) {
+      final current = frame();
+      expect(current.frameIndex, previous.frameIndex);
+      expect(current.symbol, same(previous.symbol));
+    }
+
+    Future<void> openColor(String label) async {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await openColor('ドット色');
+    final input = find.byType(TextFormField);
+    final apply = find.text('適用');
+    await tester.enterText(input, '#xyz');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('RGBを16進数6桁で入力してください。'), findsOneWidget);
+    await tester.enterText(input, '#222222');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('背景との明度差が40 L*以上の色を選んでください。'), findsOneWidget);
+    expect(style().dotColor, const Color(0xfff4f4f2));
+    await tester.enterText(input, '#7AD1A8');
+    final beforeDot = frame();
+    await tester.tap(apply);
+    await tester.pump();
+    expect(style().dotColor, const Color(0xff7ad1a8));
+    expect(style().accentColor, const Color(0xffffd400));
+    expectSameFrame(beforeDot);
+    await tester.pumpAndSettle();
+
+    await openColor('アクセント色');
+    await tester.enterText(input, '4fb3ff');
+    final beforeAccent = frame();
+    await tester.tap(apply);
+    await tester.pump();
+    expect(style().dotColor, const Color(0xff7ad1a8));
+    expect(style().accentColor, const Color(0xff4fb3ff));
+    expectSameFrame(beforeAccent);
+    await tester.pumpAndSettle();
+
+    final toggle = find.byType(SwitchListTile);
+    await tester.ensureVisible(toggle);
+    final beforeToggle = frame();
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(style().randomAccentDots, isFalse);
+    expect(style().accentColor, const Color(0xff4fb3ff));
+    expectSameFrame(beforeToggle);
+    expect(tester.state(transmitter), same(state));
   });
 }

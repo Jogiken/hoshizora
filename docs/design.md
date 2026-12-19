@@ -125,8 +125,11 @@ All lengths in this section are in modules. The reference rendering is
   centered at `(x + 0.5, y + 0.5)`. Recommended radius `0.3`; MUST be at least
   `0.25` and at most `0.5`.
 - A bit of 0 draws nothing at the center.
-- Dot colors may vary per dot (the canvas uses the accent color for ~18 % of
-  dots) as long as every dot keeps the polarity of §4.1.
+- The normal dot and accent colors are separately configurable. Both keep
+  the polarity of §4.1. By default roughly 18 % of occupied dots use the
+  accent. Disabling random accent dots uses the normal color for all dots
+  without changing their positions, and retains the accent on the frame and
+  orientation marker.
 
 ### 4.3 Function modules
 
@@ -506,6 +509,7 @@ class ReceiveResult {
 
 - `HoshizoraStyle`: opaque plate, dot and accent colors, dot radius in
   modules, frames per second, decoration builder, and a debug symbol option.
+  `randomAccentDots` controls the use of the accent color on dots.
   The experimental `circularFrame` option renders the geometry in §4.7.
   The constructor requires common polarity and asserts the 40 L*
   recommendation in debug builds. `minimumContrastLStar` reports the
