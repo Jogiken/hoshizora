@@ -202,6 +202,37 @@ pointing down.
   grayscale image.
 - Debug symbol still uses the standard square matrix in §4.5.
 
+### 4.8 Optical format header
+
+Version 2 defines three copies of a compact optical header at the top-left,
+top-right and bottom-left finder regions. The geometry and coding are shared
+across format versions. The receiver projects the copies using only the
+oriented frame shape and corners, before selecting a data grid.
+
+- The reference grid has size 97. In each region enumerate a 7 × 7 array
+  in row-major order, skipping the outermost corner cell. Inward coordinates
+  are `1.7 + column` and `1.7 + row`. Mirror x at the top-right and y at
+  the bottom-left. The square projection uses the stroke-centre square
+  `[-1.5, 98.5]²`; the circle uses §4.7 with N = 97.
+- A 1 is drawn in the normal dot color at radius 0.38 reference modules,
+  or `0.38 × 2 × dataRadius / 97` in circle plate radius units. Reserve
+  function-module centres less than 9.5 reference modules from both edges
+  of each finder corner from random fill.
+- In order, the message has a 4-bit version, a 3-bit profile ID and a 6-bit
+  nonce. Version 2 maps IDs 0, 1 and 2 to p10, p15 and p20. The nonce's high
+  five bits are the low five bits of the first Mulberry32 draw with seed
+  `transferId XOR ESI XOR 0x4E4F4E43`. Its low bit is the low bit of ESI.
+- Append CRC-8 over the 13 bits, MSB first, with initial value 0xA7,
+  polynomial 0x07 and no final XOR. Split the 21 bits into three 7-bit
+  words, high word first. Encode each as systematic BCH(15,7,5) with
+  generator 0x1D1. Interleave the three BCH words MSB first, one bit from
+  each in turn. Copy these into the 48 cells, reserving indices 5, 41 and
+  47 for pilots 1, 1 and 0 respectively.
+- Sample on the original luminance image and classify using pilot contrast.
+  If needed, try up to four pilot-ranked translations within one projected
+  cell. Correct up to two errors per BCH word, verify CRC, and require two
+  independently validated copies to agree on the complete message.
+
 ## 5. Transfer layer
 
 ### 5.1 Packet format
