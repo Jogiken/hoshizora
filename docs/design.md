@@ -591,6 +591,8 @@ class ReceiveResult {
   on the preview. The demo distinguishes searching, a located frame without a
   readable packet, an unsupported format, and a decoded packet. The status
   updates even when transfer progress does not change.
+  The optional `overlayBuilder` replaces the built-in progress bar with an
+  overlay that receives the same reception progress and latest frame status.
   Set `allowCircularFrames` when creating the scanner to accept circular frames.
   Create a new widget state to scan another transfer or change this option.
 
