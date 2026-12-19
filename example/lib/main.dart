@@ -43,6 +43,8 @@ class _SendPage extends StatefulWidget {
 }
 
 class _SendPageState extends State<_SendPage> {
+  static final _defaultStyle = HoshizoraStyle();
+
   final _text = TextEditingController();
   ({Uint8List bytes, String label})? _transmission;
   String? _error;
@@ -51,6 +53,9 @@ class _SendPageState extends State<_SendPage> {
   HoshizoraProfile _profile = HoshizoraProfile.p15;
   bool _circularPlate = false;
   bool _selecting = false;
+  Color _dotColor = _defaultStyle.dotColor;
+  Color _accentColor = _defaultStyle.accentColor;
+  bool _randomAccentDots = true;
 
   void _sendText() {
     if (_text.text.isEmpty) {
@@ -123,6 +128,79 @@ class _SendPageState extends State<_SendPage> {
     });
   }
 
+  Widget _colorButton(
+    String label,
+    Color color,
+    ValueChanged<Color> onChanged,
+  ) => OutlinedButton.icon(
+    icon: Icon(Icons.circle, color: color, size: 16),
+    label: Text(label),
+    onPressed: () async {
+      final selected = await _pickColor(label, color);
+      if (selected != null && mounted) setState(() => onChanged(selected));
+    },
+  );
+
+  Future<Color?> _pickColor(String label, Color color) {
+    final form = GlobalKey<FormState>();
+    var selected = color;
+    final hex = (color.toARGB32() & 0xffffff)
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
+    return showDialog<Color>(
+      context: context,
+      builder: (context) {
+        void submit() {
+          if (form.currentState!.validate()) {
+            Navigator.of(context).pop(selected);
+          }
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(label),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              initialValue: '#$hex',
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'RGB（#RRGGBB）'),
+              onFieldSubmitted: (_) => submit(),
+              validator: (value) {
+                final match = RegExp(
+                  r'^#?([0-9a-fA-F]{6})$',
+                ).firstMatch(value?.trim() ?? '');
+                if (match == null) return 'RGBを16進数6桁で入力してください。';
+                final entered = Color(
+                  0xff000000 | int.parse(match[1]!, radix: 16),
+                );
+                if (HoshizoraStyle.contrastLStar(
+                      entered,
+                      _defaultStyle.plateColor,
+                    ) <
+                    40) {
+                  return '背景との明度差が40 L*以上の色を選んでください。';
+                }
+                selected = entered;
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('適用')),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     _text.dispose();
@@ -136,6 +214,9 @@ class _SendPageState extends State<_SendPage> {
     final style = HoshizoraStyle(
       framesPerSecond: _framesPerSecond,
       circularFrame: _circularPlate,
+      dotColor: _dotColor,
+      accentColor: _accentColor,
+      randomAccentDots: _randomAccentDots,
     );
     final canScan =
         !kIsWeb &&
@@ -259,6 +340,29 @@ class _SendPageState extends State<_SendPage> {
                             _changeProfile(selected.single),
                       ),
                     ],
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      _colorButton(
+                        'ドット色',
+                        _dotColor,
+                        (color) => _dotColor = color,
+                      ),
+                      _colorButton(
+                        'アクセント色',
+                        _accentColor,
+                        (color) => _accentColor = color,
+                      ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('ランダムな色付きドット'),
+                    value: _randomAccentDots,
+                    onChanged: (enabled) =>
+                        setState(() => _randomAccentDots = enabled),
                   ),
                   if (_error case final error?) ...[
                     const SizedBox(height: 12),
