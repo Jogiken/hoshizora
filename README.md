@@ -16,8 +16,9 @@ not matter.
 > and can reconstruct an LT-coded payload from luminance images.
 > Independent synthetic camera tests cover rotation, tilt, blur and noise.
 > The Flutter transmitter and its web demo send text or local file bytes.
-> The Flutter scanner targets Android and iOS. Camera measurements on
-> physical devices are in progress.
+> The Flutter scanner targets Android and iOS, and showing and scanning a
+> transfer has been run on a physical Android device. Measurements to pick the
+> default profile and frame rate are in progress.
 
 ## Packages
 
