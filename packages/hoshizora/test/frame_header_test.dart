@@ -114,22 +114,53 @@ void main() {
       }
     },
   );
+  test('aligned square headers tolerate diagonal quarter-cell fit error', () {
+    final p10 = HoshizoraFrameHeader.version2For(HoshizoraProfile.p10, 46);
+    final (image, frame) = _headerImage(
+      [p10, null, p10],
+      false,
+      true,
+      aligned: true,
+    );
+    final shifted = LocatedFrame([
+      for (final p in frame.corners) p + const Point(2.0, 2.0),
+    ], isBright: true);
+    expect(readFrameHeader(image, shifted), p10);
+  });
 }
 
 (LuminanceImage, LocatedFrame) _headerImage(
   List<HoshizoraFrameHeader?> copies,
   bool circular,
-  bool bright,
-) {
-  const side = 520, size = FrameHeaderGeometry.referenceSize;
+  bool bright, {
+  bool aligned = false,
+}) {
+  const side = 520;
+  final size = aligned ? 57 : FrameHeaderGeometry.referenceSize;
+  final squareScale = aligned ? 8.0 : 4.0;
+  final squareOrigin = aligned
+      ? const Point(28.5, 28.5)
+      : const Point(60.0, 60.0);
   Point<double> toPixel(Point<double> point) => circular
       ? point * 240 + const Point(260.0, 260.0)
-      : point * 4 + const Point(60.0, 60.0);
-  final radius =
-      FrameHeaderGeometry.dotRadius(size, circular: circular) *
-      (circular ? 240 : 4);
+      : point * squareScale + squareOrigin;
+  final radius = aligned
+      ? .30 * squareScale
+      : FrameHeaderGeometry.dotRadius(size, circular: circular) *
+            (circular ? 240 : squareScale);
   final bitsPerCopy = HoshizoraFrameHeader.bitsPerCopy;
-  final centres = FrameHeaderGeometry.centres(size, circular: circular);
+  final centres = aligned
+      ? [
+          for (var corner = 0; corner < 3; corner++)
+            for (var row = 0; row < 7; row++)
+              for (var column = 0; column < 7; column++)
+                if (row != 0 || column != 0)
+                  Point(
+                    corner == 1 ? size - column - .5 : column + .5,
+                    corner == 2 ? size - row - .5 : row + .5,
+                  ),
+        ]
+      : FrameHeaderGeometry.centres(size, circular: circular);
   final bytes = Uint8List(side * side)
     ..fillRange(0, side * side, bright ? 18 : 236);
   for (var copy = 0; copy < copies.length; copy++) {
@@ -150,11 +181,11 @@ void main() {
   final image = LuminanceImage(bytes: bytes, width: side, height: side);
   final references = circular
       ? CircularFrameGeometry.referencePoints
-      : const [
-          Point(-1.5, -1.5),
-          Point(98.5, -1.5),
-          Point(98.5, 98.5),
-          Point(-1.5, 98.5),
+      : [
+          const Point(-1.5, -1.5),
+          Point(size + 1.5, -1.5),
+          Point(size + 1.5, size + 1.5),
+          Point(-1.5, size + 1.5),
         ];
   final frame = LocatedFrame(
     references.map(toPixel).toList(),
