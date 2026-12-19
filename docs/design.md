@@ -57,9 +57,9 @@ needs to see the symbol, so mask penalty scoring is pointless.
 
 ### 3.2 Encoding a packet into a symbol
 
-Standard ISO/IEC 18004 Model 2, byte mode, exactly as ISO/IEC 18004 specifies, so that a symbol
-rendered *with* function patterns (debug mode, §4.5) is readable by any ISO/IEC 18004
-reader:
+Standard ISO/IEC 18004 Model 2, byte mode, exactly as the standard specifies,
+so that a symbol rendered *with* function patterns (debug mode, §4.5) is
+readable by any ISO/IEC 18004 reader:
 
 1. Bit stream: mode indicator `0100`, character count (8 bits for V1–9, 16 bits
    for V10–40), packet bytes, terminator (up to 4 zero bits), pad to a byte
@@ -209,19 +209,26 @@ pointing down.
 ### 4.8 Optical format header
 
 Version 2 paints three copies of a compact optical header at the top-left,
-top-right and bottom-left finder regions. The geometry and coding are shared
-across format versions. The receiver projects the copies using only the
-oriented frame shape and corners, before selecting a data grid.
+top-right and bottom-left finder regions. The coding is shared across format versions. The receiver tries the fixed
+optical lattice sizes before interpreting the profile ID.
 
-- The reference grid has size 97. In each region enumerate a 7 × 7 array
-  in row-major order, skipping the outermost corner cell. Inward coordinates
-  are `1.7 + column` and `1.7 + row`. Mirror x at the top-right and y at
-  the bottom-left. The square projection uses the stroke-centre square
-  `[-1.5, 98.5]²`; the circle uses §4.7 with N = 97.
-- A 1 is drawn in the normal dot color at radius 0.38 reference modules,
-  or `0.38 × 2 × dataRadius / 97` in circle plate radius units. Reserve
-  function-module centres less than 9.5 reference modules from both edges
-  of each finder corner from random fill.
+- In each of the three 7 × 7 finder regions, enumerate the cells row-major,
+  skipping the outermost corner cell. Inward cell coordinates are
+  `0.5 + column` and `0.5 + row`; mirror x at the top-right and y at the
+  bottom-left. The supported optical lattice sizes are 57, 77 and 97.
+  In version 2 the encoder uses the lattice matching the data grid. Project
+  the cells through the oriented square stroke-centre corners or through
+  the circular mapping of §4.7. These optical coordinates retain their
+  meaning even if a format version changes the interpretation of profile IDs.
+- Draw a 1 using the normal module spacing and dot radius; draw nothing for
+  0. Use the normal dot color at the two foreground pilots. The other dots
+  can use the normal accent mix with an sRGB palette if the signed luma
+  contrast of the accent is at least 75 % of the normal dot contrast.
+  Keep random fill on the function modules outside the coded cells.
+- Also read the original fixed-pitch header for compatibility. Its reference
+  lattice is always 97, its inward positions are `1.7 + column` and
+  `1.7 + row`, and its dot radius is 0.38 reference modules.
+
 - In order, the message has a 4-bit version, a 3-bit profile ID and a 6-bit
   nonce. Version 2 maps IDs 0, 1 and 2 to p10, p15 and p20. The nonce's high
   five bits are the low five bits of the first Mulberry32 draw with seed
@@ -233,8 +240,8 @@ oriented frame shape and corners, before selecting a data grid.
   each in turn. Copy these into the 48 cells, reserving indices 5, 41 and
   47 for pilots 1, 1 and 0 respectively.
 - Sample on the original luminance image and classify using pilot contrast.
-  If needed, try up to four pilot-ranked translations within one projected
-  cell. Correct up to two errors per BCH word, verify CRC, and require two
+  Try the direct projections before trying up to four pilot-ranked
+  translations per copy within one projected cell. Correct up to two errors per BCH word, verify CRC, and require two
   independently validated copies to agree on the complete message. A
   confirmed header's version must agree with the transfer packet version.
 - With no confirmed header the decoder tries the legacy profile list. With a

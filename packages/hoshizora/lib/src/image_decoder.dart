@@ -205,7 +205,7 @@ class HoshizoraImageDecoder {
       sawFrame |= frames.isNotEmpty;
       final circular = <(LocatedFrame, HoshizoraFrameHeader?)>[];
       for (final frame in frames) {
-        // The fixed header pitch can be finer than the data grid.
+        // Sample optical metadata on the original pixels.
         final header = readFrameHeader(input, originalCoordinates(frame));
         if (header != null && header.profile == null) {
           _previous = null;

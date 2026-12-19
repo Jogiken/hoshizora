@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ColorSpace;
 
 import 'package:flutter/widgets.dart';
 import 'package:hoshizora/hoshizora.dart';
@@ -113,61 +114,55 @@ class FramePainter extends CustomPainter {
     bool circular = false,
   }) {
     final random = math.Random(frameIndex & 0xffffffff);
-    final header = symbol.frameHeader;
+    final header = symbol.frameHeader?.toBits();
+    final headerAccent = header != null && _hasHeaderAccentContrast();
     final radius = circular
         ? style.dotRadius * 2 * CircularFrameGeometry.dataRadius / symbol.size
         : style.dotRadius;
     for (var y = 0; y < symbol.size; y++) {
       for (var x = 0; x < symbol.size; x++) {
         final isFunction = symbol.layout.isFunction(x, y);
-        final on = isFunction ? random.nextBool() : symbol.isDark(x, y);
-        if (on) {
-          // Keep the random fill identical when accent dots are disabled.
-          final accentDot = random.nextDouble() < .18;
-          if (header != null &&
-              isFunction &&
-              FrameHeaderGeometry.isReserved(
-                x,
-                y,
-                symbol.size,
-                circular: circular,
-              )) {
-            continue;
-          }
-          final centre = circular
-              ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
-              : math.Point(x + .5, y + .5);
-          canvas.drawCircle(
-            Offset(centre.x, centre.y),
-            radius,
-            accentDot && style.randomAccentDots ? accent : dot,
-          );
-        }
+        final cell = header != null && isFunction
+            ? FrameHeaderGeometry.alignedCell(x, y, symbol.size)
+            : null;
+        final on = cell != null
+            ? header![cell] == 1
+            : isFunction
+            ? random.nextBool()
+            : symbol.isDark(x, y);
+        if (!on) continue;
+
+        // Drawing a single palette keeps fill positions identical on toggle.
+        final accentDot = random.nextDouble() < .18;
+        final canUseAccent =
+            cell == null ||
+            (headerAccent && !HoshizoraFrameHeader.isForegroundPilot(cell));
+        final centre = circular
+            ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
+            : math.Point(x + .5, y + .5);
+        canvas.drawCircle(
+          Offset(centre.x, centre.y),
+          radius,
+          accentDot && style.randomAccentDots && canUseAccent ? accent : dot,
+        );
       }
     }
-    if (header != null) _drawHeader(canvas, dot, header, circular: circular);
   }
 
-  void _drawHeader(
-    Canvas canvas,
-    Paint dot,
-    HoshizoraFrameHeader header, {
-    required bool circular,
-  }) {
-    final centres = FrameHeaderGeometry.centres(
-      symbol.size,
-      circular: circular,
-    );
-    final radius = FrameHeaderGeometry.dotRadius(
-      symbol.size,
-      circular: circular,
-    );
-    final bits = header.toBits();
-    for (var i = 0; i < centres.length; i++) {
-      if (bits[i % bits.length] == 0) continue;
-      final centre = centres[i];
-      canvas.drawCircle(Offset(centre.x, centre.y), radius, dot);
+  bool _hasHeaderAccentContrast() {
+    // The normal dots set the pilot threshold. Use the accent only when
+    // its response is safely above that threshold in the same polarity.
+    if (style.plateColor.colorSpace != ColorSpace.sRGB ||
+        style.dotColor.colorSpace != ColorSpace.sRGB ||
+        style.accentColor.colorSpace != ColorSpace.sRGB) {
+      return false;
     }
+    double luma(Color color) => 54 * color.r + 183 * color.g + 19 * color.b;
+
+    final plate = luma(style.plateColor);
+    final normal = luma(style.dotColor) - plate;
+    final accent = luma(style.accentColor) - plate;
+    return normal != 0 && accent / normal >= .75;
   }
 
   void _drawSymbol(Canvas canvas, double n) {

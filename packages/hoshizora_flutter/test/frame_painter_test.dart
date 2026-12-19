@@ -262,6 +262,89 @@ void main() {
     expect(result.frame!.isCircular, isTrue);
   });
 
+  test(
+    'header dots use the data grid and palette on the small profile',
+    () async {
+      const profile = HoshizoraProfile.p10;
+      const scale = 8;
+      final style = HoshizoraStyle();
+      final symbol = HoshizoraEncoder(
+        Uint8List.fromList([65]),
+        profile: profile,
+        transferId: 42,
+      ).symbolAt(0);
+      final side = (symbol.size + 7) * scale;
+      final pixels = await paint(FramePainter(symbol, style, 0), side);
+      final bits = symbol.frameHeader!.toBits();
+      const plate = 0x121317ff, dot = 0xf4f4f2ff, accent = 0xffd400ff;
+      var accentCount = 0;
+      for (var corner = 0; corner < 3; corner++) {
+        var index = 0;
+        for (var row = 0; row < 7; row++) {
+          for (var column = 0; column < 7; column++) {
+            if (row == 0 && column == 0) continue;
+            final x = corner == 1 ? symbol.size - 1 - column : column;
+            final y = corner == 2 ? symbol.size - 1 - row : row;
+            final color = pixel(pixels, side, (x + 4) * scale, (y + 4) * scale);
+            if (bits[index] == 0) {
+              expect(color, plate, reason: 'corner $corner, bit $index');
+            } else if (index == 5 || index == 41) {
+              expect(color, dot, reason: 'corner $corner, pilot $index');
+            } else {
+              expect(
+                color,
+                anyOf(dot, accent),
+                reason: 'corner $corner, bit $index',
+              );
+              if (color == accent) accentCount++;
+            }
+            index++;
+          }
+        }
+      }
+      expect(accentCount, greaterThan(0));
+    },
+  );
+
+  test('keeps a weaker wide-gamut accent out of the optical cells', () async {
+    const profile = HoshizoraProfile.p10;
+    const scale = 8;
+    final style = HoshizoraStyle(
+      plateColor: const Color.from(
+        alpha: 1,
+        red: 0,
+        green: 1 / 12,
+        blue: 1 / 3,
+      ),
+      dotColor: const Color.from(alpha: 1, red: 0, green: 7 / 12, blue: 1 / 4),
+      accentColor: const Color.from(
+        alpha: 1,
+        red: 1,
+        green: 1 / 6,
+        blue: 5 / 12,
+        colorSpace: ColorSpace.displayP3,
+      ),
+    );
+    final symbol = HoshizoraEncoder(
+      Uint8List.fromList([65]),
+      profile: profile,
+      transferId: 42,
+    ).symbolAt(0);
+    final side = (symbol.size + 7) * scale;
+    final pixels = await paint(FramePainter(symbol, style, 0), side);
+    int at(int x, int y) =>
+        pixel(pixels, side, (x + 4) * scale, (y + 4) * scale);
+    final pilot = at(6, 0);
+    final header = symbol.frameHeader!.toBits();
+    for (var y = 0; y < 7; y++) {
+      for (var x = 0; x < 7; x++) {
+        final index = 7 * y + x - 1;
+        if (index >= 0 && header[index] == 1) expect(at(x, y), pilot);
+      }
+    }
+    expect(at(symbol.size ~/ 2, -2), isNot(pilot));
+  });
+
   test('reads the v2 optical header and tiny payload on both shapes', () async {
     const side = 540, margin = 155, extent = side + 2 * margin;
     for (final circular in [false, true]) {

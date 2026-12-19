@@ -23,10 +23,38 @@ HoshizoraFrameHeader? readFrameHeader(
     return null;
   }
 
-  final centres = FrameHeaderGeometry.centres(
-    FrameHeaderGeometry.referenceSize,
-    circular: frame.isCircular,
-  );
+  double? sample(Point<double> point) {
+    final value = image.sample(point.x, point.y);
+    return value == null || frame.isBright ? value : 255 - value;
+  }
+
+  final grids = frame.isCircular ? _circularGrids : _squareGrids;
+  // Check the direct projection for every pitch before searching offsets.
+  for (final adjust in [false, true]) {
+    for (var i = 0; i < grids.length; i++) {
+      // Aligned dots and corner-compressed circular dots can be narrower
+      // than the offset between two half-cell probes.
+      final subdivisions = frame.isCircular || i < _alignedSpans.length ? 4 : 2;
+      final header = _readGrid(
+        grids[i],
+        map,
+        sample,
+        subdivisions: subdivisions,
+        adjust: adjust,
+      );
+      if (header != null) return header;
+    }
+  }
+  return null;
+}
+
+HoshizoraFrameHeader? _readGrid(
+  List<Point<double>> centres,
+  Homography map,
+  double? Function(Point<double>) sample, {
+  required int subdivisions,
+  required bool adjust,
+}) {
   const length = HoshizoraFrameHeader.bitsPerCopy;
   final copies = <HoshizoraFrameHeader>{};
   for (var start = 0; start < centres.length; start += length) {
@@ -38,12 +66,12 @@ HoshizoraFrameHeader? readFrameHeader(
       points.add(point);
     }
     if (points.length != length) continue;
-    double? sample(Point<double> point) {
-      final value = image.sample(point.x, point.y);
-      return value == null || frame.isBright ? value : 255 - value;
-    }
-
-    final header = _readCopy(points, sample, circular: frame.isCircular);
+    final header = _readCopy(
+      points,
+      sample,
+      subdivisions: subdivisions,
+      adjust: adjust,
+    );
     if (header != null && !copies.add(header)) return header;
   }
   return null;
@@ -52,7 +80,8 @@ HoshizoraFrameHeader? readFrameHeader(
 HoshizoraFrameHeader? _readCopy(
   List<Point<double>> points,
   double? Function(Point<double>) sample, {
-  required bool circular,
+  required int subdivisions,
+  required bool adjust,
 }) {
   HoshizoraFrameHeader? readAt(Point<double> offset) {
     final values = <double>[];
@@ -67,14 +96,11 @@ HoshizoraFrameHeader? _readCopy(
 
   const zero = Point(0.0, 0.0);
   final aligned = readAt(zero);
-  if (aligned != null) return aligned;
+  if (!adjust || aligned != null) return aligned;
 
   // The outer fit can be off by part of a cell. The pilot centres span six
   // steps along each side of this copy. Search up to one local cell away.
   final pilots = frameHeaderPilots.keys.map((cell) => points[cell]).toList();
-  // Curved projection compresses the corner cells along one direction.
-  // Quarter-cell steps keep the pilot search inside those narrower dots.
-  final subdivisions = circular ? 4 : 2;
   final step =
       max(pilots[0].distanceTo(pilots[2]), pilots[1].distanceTo(pilots[2])) /
       (6 * subdivisions);
@@ -97,4 +123,41 @@ HoshizoraFrameHeader? _readCopy(
     if (header != null) return header;
   }
   return null;
+}
+
+// The optical sampling pitches are independent of the meaning of a profile
+// ID. All square poses use the same reference homography.
+const _alignedSpans = [57, 77, 97];
+final _squareGrids = _opticalGrids(circular: false);
+final _circularGrids = _opticalGrids(circular: true);
+
+List<List<Point<double>>> _opticalGrids({required bool circular}) => [
+  for (final span in _alignedSpans)
+    [
+      for (var corner = 0; corner < 3; corner++)
+        for (var row = 0; row < 7; row++)
+          for (var column = 0; column < 7; column++)
+            if (row != 0 || column != 0)
+              _projectAlignedCell(
+                corner == 1 ? span - column - .5 : column + .5,
+                corner == 2 ? span - row - .5 : row + .5,
+                span,
+                circular: circular,
+              ),
+    ],
+  FrameHeaderGeometry.centres(
+    FrameHeaderGeometry.referenceSize,
+    circular: circular,
+  ),
+];
+
+Point<double> _projectAlignedCell(
+  double x,
+  double y,
+  int span, {
+  required bool circular,
+}) {
+  if (circular) return CircularFrameGeometry.modulePoint(x, y, span);
+  final scale = (FrameHeaderGeometry.referenceSize + 3) / (span + 3);
+  return Point((x + 1.5) * scale - 1.5, (y + 1.5) * scale - 1.5);
 }

@@ -36,6 +36,9 @@ class HoshizoraFrameHeader {
   /// First format version with an optical header.
   static const version2 = 2;
 
+  /// Whether a cell supplies a foreground luminance reference.
+  static bool isForegroundPilot(int cell) => frameHeaderPilots[cell] == 1;
+
   /// Number of cells in each of the three header copies.
   static const bitsPerCopy = 48;
 
@@ -156,9 +159,9 @@ final _corrections = {
       _remainder((1 << i) | (1 << j)): (1 << i) | (1 << j),
 };
 
-/// Fixed optical-header positions in the three logical finder regions.
+/// Optical-header positions in the three logical finder regions.
 abstract final class FrameHeaderGeometry {
-  /// The reference grid span, independent of the data profile.
+  /// The reference grid span for the original fixed-pitch header.
   static const referenceSize = 97;
 
   static final _canonical = List<Point<double>>.unmodifiable([
@@ -176,7 +179,23 @@ abstract final class FrameHeaderGeometry {
       CircularFrameGeometry.modulePoint(centre.x, centre.y, referenceSize),
   ]);
 
-  /// Cell centres, in corner order top-left, top-right and bottom-left.
+  /// The bit index of a finder cell on the data grid, if it carries a bit.
+  ///
+  /// The outermost corner of each copy is omitted. All other cells in its
+  /// 7 by 7 finder region share the spacing of ordinary modules.
+  static int? alignedCell(int x, int y, int size) {
+    if (x < 7 && y < 7) return _cellIndex(x, y);
+    if (x >= size - 7 && y < 7) return _cellIndex(size - 1 - x, y);
+    if (x < 7 && y >= size - 7) return _cellIndex(x, size - 1 - y);
+    return null;
+  }
+
+  static int? _cellIndex(int column, int row) {
+    final index = row * 7 + column;
+    return index == 0 ? null : index - 1;
+  }
+
+  /// Fixed-pitch cell centres ordered from top-left to top-right to bottom-left.
   ///
   /// For a square, coordinates are in units of its data grid modules. For a
   /// circle, coordinates are projected onto the unit disc, centred at zero.
@@ -190,14 +209,14 @@ abstract final class FrameHeaderGeometry {
     ]);
   }
 
-  /// Dot radius in the same paint coordinates as [centres].
+  /// Fixed-pitch dot radius in the same paint coordinates as [centres].
   static double dotRadius(int size, {bool circular = false}) =>
       .38 *
       (circular
           ? 2 * CircularFrameGeometry.dataRadius / referenceSize
           : (size + 3) / (referenceSize + 3));
 
-  /// Whether a function module at [x], [y] would overlap the header region.
+  /// Whether a function module at [x], [y] overlaps the fixed-pitch header.
   static bool isReserved(int x, int y, int size, {bool circular = false}) {
     final scale = circular
         ? referenceSize / size
