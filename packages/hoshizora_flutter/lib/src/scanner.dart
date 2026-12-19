@@ -11,6 +11,15 @@ import 'scan_worker.dart';
 typedef HoshizoraFrameStatusBuilder =
     Widget Function(BuildContext context, HoshizoraScanFrameStatus status);
 
+/// Builds a full-size camera overlay from the latest status and the fraction
+/// of data collected, including repair frames still waiting to decode.
+typedef HoshizoraScanOverlayBuilder =
+    Widget Function(
+      BuildContext context,
+      HoshizoraScanFrameStatus status,
+      double receptionProgress,
+    );
+
 /// Scans one Hoshizora transfer with the camera on Android or iOS.
 class HoshizoraScanner extends StatelessWidget {
   /// Creates a scanner that reports the first complete transfer.
@@ -20,6 +29,7 @@ class HoshizoraScanner extends StatelessWidget {
     this.onProgress,
     this.onError,
     this.frameStatusBuilder,
+    this.overlayBuilder,
     this.allowCircularFrames = false,
   });
 
@@ -34,6 +44,9 @@ class HoshizoraScanner extends StatelessWidget {
 
   /// Builds a status indicator above the live preview, if supplied.
   final HoshizoraFrameStatusBuilder? frameStatusBuilder;
+
+  /// Replaces the built-in reception progress bar with a custom overlay.
+  final HoshizoraScanOverlayBuilder? overlayBuilder;
 
   /// Enables detection of experimental circular frames for this scan session.
   /// Create a new widget state to change this setting.
@@ -54,6 +67,7 @@ class HoshizoraScanner extends StatelessWidget {
       onProgress: onProgress,
       onError: onError,
       frameStatusBuilder: frameStatusBuilder,
+      overlayBuilder: overlayBuilder,
     );
   }
 }
@@ -69,6 +83,7 @@ class ScannerView extends StatefulWidget {
     this.onProgress,
     this.onError,
     this.frameStatusBuilder,
+    this.overlayBuilder,
   });
 
   /// Creates a camera source for a foreground session.
@@ -88,6 +103,9 @@ class ScannerView extends StatefulWidget {
 
   /// Builds an indicator for the current frame status.
   final HoshizoraFrameStatusBuilder? frameStatusBuilder;
+
+  /// Replaces the built-in reception progress bar with a custom overlay.
+  final HoshizoraScanOverlayBuilder? overlayBuilder;
 
   @override
   State<ScannerView> createState() => _ScannerViewState();
@@ -206,7 +224,9 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final statusChanged =
         _canRun(revision) && update.frameStatus != _frameStatus;
     if (statusChanged) _frameStatus = update.frameStatus;
-    final showStatusChange = statusChanged && widget.frameStatusBuilder != null;
+    final showStatusChange =
+        statusChanged &&
+        (widget.frameStatusBuilder != null || widget.overlayBuilder != null);
     if (receptionChanged || payload != null || showStatusChange) {
       setState(() {
         _receptionProgress = update.receptionProgress;
@@ -245,6 +265,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final source = _source;
     if (source == null) return const Center(child: CircularProgressIndicator());
     final frameStatusBuilder = widget.frameStatusBuilder;
+    final overlayBuilder = widget.overlayBuilder;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -254,10 +275,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
             alignment: Alignment.topCenter,
             child: frameStatusBuilder(context, _frameStatus),
           ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: LinearProgressIndicator(value: _receptionProgress),
-        ),
+        if (overlayBuilder == null)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: LinearProgressIndicator(value: _receptionProgress),
+          )
+        else
+          overlayBuilder(context, _frameStatus, _receptionProgress),
       ],
     );
   }

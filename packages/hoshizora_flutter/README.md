@@ -88,6 +88,10 @@ image: `searching`, `frameDetected` (a frame without a readable packet),
 `unsupportedFormat` or `packetDecoded`. It updates even when the progress does
 not change, so it can tell the user to move closer before anything decodes.
 
+`overlayBuilder` replaces the built-in progress bar with a widget over the
+camera preview. It receives the frame status and reception progress, including
+collected repair frames that have yet to recover any additional original data.
+
 The scanner reports the first complete transfer. To scan another one, remove
 the widget and create it again. It uses the rear camera, drops camera images
 while one is still being processed, and closes the camera when the app leaves

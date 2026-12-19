@@ -158,6 +158,54 @@ void main() {
     expect(decoded, [1 / 3]);
   });
 
+  testWidgets(
+    'a custom overlay gets live frame status and reception progress',
+    (tester) async {
+      final source = _FakeSource();
+      final processor = _FakeProcessor();
+      (HoshizoraScanFrameStatus, double)? overlay;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        host(
+          ScannerView(
+            createSource: () async => source,
+            createProcessor: () async => processor,
+            onComplete: (_) {},
+            overlayBuilder: (_, status, progress) {
+              overlay = (status, progress);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(overlay, (HoshizoraScanFrameStatus.searching, 0));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      for (final (status, progress) in [
+        (HoshizoraScanFrameStatus.frameDetected, 0.0),
+        (HoshizoraScanFrameStatus.packetDecoded, 0.5),
+        (HoshizoraScanFrameStatus.searching, 0.5),
+      ]) {
+        source.deliver();
+        processor.pending!.complete(
+          ScanUpdate(
+            status: ReceiveStatus.accepted,
+            frameStatus: status,
+            progress: 0,
+            receptionProgress: progress,
+            framesSeen: 1,
+            framesAccepted: 1,
+          ),
+        );
+        processor.pending = null;
+        await tester.idle();
+        await tester.pump();
+        expect(overlay, (status, progress));
+      }
+    },
+  );
+
   testWidgets('one in-flight frame can finish even when the camera is paused', (
     tester,
   ) async {
