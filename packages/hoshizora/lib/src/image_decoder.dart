@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'frame_locator.dart';
 import 'frame.dart';
+import 'frame_header.dart';
+import 'frame_header_sampler.dart';
 import 'luminance_image.dart';
 import 'downscale.dart';
 import 'threshold.dart';
@@ -17,13 +19,19 @@ enum ImageDecodeFailure {
 
   /// Frame candidates were found but none decoded under a supported profile.
   symbolRejected,
+
+  /// Two optical header copies agreed on an unsupported format version.
+  unsupportedFormatVersion,
+
+  /// The format version is supported but the profile ID is unknown.
+  unsupportedProfile,
 }
 
 /// A decoded packet and its location, or an image-level failure.
 class ImageDecodeResult {
-  ImageDecodeResult._success(this.packet, this.profile, this.frame)
+  ImageDecodeResult._success(this.packet, this.profile, this.frame, this.header)
     : failure = null;
-  const ImageDecodeResult._failure(this.failure)
+  const ImageDecodeResult._failure(this.failure, {this.header})
     : packet = null,
       profile = null,
       frame = null;
@@ -37,6 +45,9 @@ class ImageDecodeResult {
   /// Frame in original input pixel coordinates, or null on failure.
   final LocatedFrame? frame;
 
+  /// Confirmed optical header on a success or unsupported-format failure.
+  final HoshizoraFrameHeader? header;
+
   /// Failure reason, or null on success.
   final ImageDecodeFailure? failure;
 
@@ -46,8 +57,9 @@ class ImageDecodeResult {
 
 /// Locates the custom frame and decodes one packet from a luminance image.
 ///
-/// A successful location guides the next search; every unsuccessful tracked
-/// search falls back to the full image. No transfer state is accumulated.
+/// A successful location guides the next search. A tracked search falls back
+/// to the full image unless it decodes a packet or confirms an unsupported
+/// optical header. No transfer state is accumulated.
 class HoshizoraImageDecoder {
   /// Creates a decoder with no tracked frame.
   HoshizoraImageDecoder({this.allowCircularFrames = false});
@@ -152,14 +164,18 @@ class HoshizoraImageDecoder {
     }
 
     ImageDecodeResult? readFrame(
-      LocatedFrame frame, {
+      LocatedFrame frame,
+      HoshizoraFrameHeader? header, {
       required bool useOriginal,
       bool refine = false,
       bool normaliseLighting = false,
     }) {
       final sampleImage = useOriginal ? input : image;
       final sampleLocation = useOriginal ? originalCoordinates(frame) : frame;
-      for (final profile in HoshizoraProfile.values) {
+      final profiles = header == null
+          ? HoshizoraProfile.values
+          : [header.profile!];
+      for (final profile in profiles) {
         final bits = sampleFrame(
           sampleImage,
           sampleLocation,
@@ -177,37 +193,57 @@ class HoshizoraImageDecoder {
           result.packet,
           profile,
           useOriginal ? sampleLocation : originalCoordinates(frame),
+          header,
         );
       }
       return null;
     }
 
-    final squares = <LocatedFrame>[];
+    final squares = <(LocatedFrame, HoshizoraFrameHeader?)>[];
     var sawFrame = false;
     for (final (frames, useOriginal) in candidates()) {
       sawFrame |= frames.isNotEmpty;
+      final circular = <(LocatedFrame, HoshizoraFrameHeader?)>[];
       for (final frame in frames) {
-        final result = readFrame(frame, useOriginal: useOriginal);
+        // The fixed header pitch can be finer than the data grid.
+        final header = readFrameHeader(input, originalCoordinates(frame));
+        if (header != null && header.profile == null) {
+          _previous = null;
+          return ImageDecodeResult._failure(
+            header.version == HoshizoraFrameHeader.version2
+                ? ImageDecodeFailure.unsupportedProfile
+                : ImageDecodeFailure.unsupportedFormatVersion,
+            header: header,
+          );
+        }
+        final result = readFrame(frame, header, useOriginal: useOriginal);
         if (result != null) return result;
-        if (!frame.isCircular &&
-            !squares.any(
-              (previous) =>
-                  previous.isBright == frame.isBright &&
-                  Iterable<int>.generate(
-                    4,
-                  ).every((i) => previous.corners[i] == frame.corners[i]),
-            )) {
-          squares.add(frame);
+        if (frame.isCircular) {
+          circular.add((frame, header));
+        } else if (!squares.any(
+          (previous) =>
+              previous.$1.isBright == frame.isBright &&
+              Iterable<int>.generate(
+                4,
+              ).every((i) => previous.$1.corners[i] == frame.corners[i]),
+        )) {
+          squares.add((frame, header));
         }
       }
-      for (final frame in frames.where((frame) => frame.isCircular)) {
-        final result = readFrame(frame, useOriginal: useOriginal, refine: true);
+      for (final (frame, header) in circular) {
+        final result = readFrame(
+          frame,
+          header,
+          useOriginal: useOriginal,
+          refine: true,
+        );
         if (result != null) return result;
       }
     }
-    for (final frame in squares) {
+    for (final (frame, header) in squares) {
       final result = readFrame(
         frame,
+        header,
         useOriginal: true,
         normaliseLighting: true,
       );

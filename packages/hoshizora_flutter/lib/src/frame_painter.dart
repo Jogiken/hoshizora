@@ -113,17 +113,27 @@ class FramePainter extends CustomPainter {
     bool circular = false,
   }) {
     final random = math.Random(frameIndex & 0xffffffff);
+    final header = symbol.frameHeader;
     final radius = circular
         ? style.dotRadius * 2 * CircularFrameGeometry.dataRadius / symbol.size
         : style.dotRadius;
     for (var y = 0; y < symbol.size; y++) {
       for (var x = 0; x < symbol.size; x++) {
-        final on = symbol.layout.isFunction(x, y)
-            ? random.nextBool()
-            : symbol.isDark(x, y);
+        final isFunction = symbol.layout.isFunction(x, y);
+        final on = isFunction ? random.nextBool() : symbol.isDark(x, y);
         if (on) {
           // Keep the random fill identical when accent dots are disabled.
           final accentDot = random.nextDouble() < .18;
+          if (header != null &&
+              isFunction &&
+              FrameHeaderGeometry.isReserved(
+                x,
+                y,
+                symbol.size,
+                circular: circular,
+              )) {
+            continue;
+          }
           final centre = circular
               ? CircularFrameGeometry.modulePoint(x + .5, y + .5, symbol.size)
               : math.Point(x + .5, y + .5);
@@ -134,6 +144,29 @@ class FramePainter extends CustomPainter {
           );
         }
       }
+    }
+    if (header != null) _drawHeader(canvas, dot, header, circular: circular);
+  }
+
+  void _drawHeader(
+    Canvas canvas,
+    Paint dot,
+    HoshizoraFrameHeader header, {
+    required bool circular,
+  }) {
+    final centres = FrameHeaderGeometry.centres(
+      symbol.size,
+      circular: circular,
+    );
+    final radius = FrameHeaderGeometry.dotRadius(
+      symbol.size,
+      circular: circular,
+    );
+    final bits = header.toBits();
+    for (var i = 0; i < centres.length; i++) {
+      if (bits[i % bits.length] == 0) continue;
+      final centre = centres[i];
+      canvas.drawCircle(Offset(centre.x, centre.y), radius, dot);
     }
   }
 

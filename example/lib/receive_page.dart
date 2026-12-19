@@ -36,6 +36,7 @@ Widget _frameStatus(BuildContext context, HoshizoraScanFrameStatus status) {
   final label = switch (status) {
     HoshizoraScanFrameStatus.searching => '枠を探しています',
     HoshizoraScanFrameStatus.frameDetected => '枠を検出 · データ未読',
+    HoshizoraScanFrameStatus.unsupportedFormat => '未対応の送信形式です',
     HoshizoraScanFrameStatus.packetDecoded => '枠を検出 · データ読み取り中',
   };
   return Padding(

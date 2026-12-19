@@ -20,6 +20,9 @@ enum ReceiveStatus {
   /// The frame had an invalid symbol or transfer packet.
   invalidFrame,
 
+  /// The optical header uses an unsupported format version or profile.
+  unsupportedFormat,
+
   /// The packet describes a different transfer.
   foreignTransfer,
 
@@ -101,10 +104,19 @@ class HoshizoraReceiver {
     final decoded = _imageDecoder.decode(image);
     final bytes = decoded.packet;
     if (bytes == null) {
+      final status = switch (decoded.failure) {
+        ImageDecodeFailure.unsupportedFormatVersion ||
+        ImageDecodeFailure.unsupportedProfile =>
+          ReceiveStatus.unsupportedFormat,
+        _ => ReceiveStatus.invalidFrame,
+      };
       return _record(
-        ReceiveStatus.invalidFrame,
-        frameDetected: decoded.failure == ImageDecodeFailure.symbolRejected,
+        status,
+        frameDetected: decoded.failure != ImageDecodeFailure.noFrame,
       );
+    }
+    if (decoded.header != null) {
+      return _record(ReceiveStatus.unsupportedFormat, frameDetected: true);
     }
     final result = _addPacket(bytes, decoded.profile!);
     return ReceiveResult._(result.status, frameDetected: true);

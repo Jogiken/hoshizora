@@ -14,6 +14,9 @@ enum HoshizoraScanFrameStatus {
   /// A frame candidate was found without a readable transfer packet.
   frameDetected,
 
+  /// The frame's format version or profile is not supported.
+  unsupportedFormat,
+
   /// A transfer packet was read, including repeat packets.
   packetDecoded,
 }
@@ -208,6 +211,8 @@ void _scanFrames((SendPort, bool) config) {
       frameStatus: switch ((result?.frameDetected, status)) {
         (true, ReceiveStatus.invalidFrame) =>
           HoshizoraScanFrameStatus.frameDetected,
+        (true, ReceiveStatus.unsupportedFormat) =>
+          HoshizoraScanFrameStatus.unsupportedFormat,
         (true, _) => HoshizoraScanFrameStatus.packetDecoded,
         _ => HoshizoraScanFrameStatus.searching,
       },
